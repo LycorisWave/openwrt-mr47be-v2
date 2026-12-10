@@ -1,0 +1,568 @@
+/dts-v1/;
+
+#include <arm64/qcom/ipq5332.dtsi>
+
+#include <dt-bindings/gpio/gpio.h>
+#include <dt-bindings/input/input.h>
+#include <dt-bindings/leds/common.h>
+#include <dt-bindings/clock/qcom,ipq5332-gcc.h>
+#include <dt-bindings/clock/qcom,ipq5332-nsscc.h>
+
+/ {
+	#address-cells = <2>;
+	#size-cells = <2>;
+	model = "Mercusys MR47BE v2";
+	compatible = "mercusys,mr47be-v2", "qcom,ipq5332";
+
+	aliases {
+		serial0 = &blsp1_uart0;
+		led-boot = &led_status_red;
+		led-failsafe = &led_status_red;
+		led-running = &led_status_green;
+		led-upgrade = &led_status_red;
+	};
+
+	chosen {
+		stdout-path = "serial0:115200n8";
+		bootargs-append = " ubi.block=0,ubi_rootfs root=/dev/ubiblock0_1 rootwait";
+	};
+
+	reserved-memory {
+		#address-cells = <2>;
+		#size-cells = <2>;
+		ranges;
+
+		tzapp: tzapp@49b00000 {
+			reg = <0x0 0x49b00000 0x0 0x600000>;
+			no-map;
+		};
+
+		host_ddr: host-ddr@4b500000 {
+			reg = <0x0 0x4b500000 0x0 0x1700000>;
+			no-map;
+		};
+
+		m3_dump: m3-dump@4cc00000 {
+			reg = <0x0 0x4cc00000 0x0 0x100000>;
+			no-map;
+		};
+
+		q6_etr_dump: q6-etr-dump@4cd00000 {
+			reg = <0x0 0x4cd00000 0x0 0x100000>;
+			no-map;
+		};
+
+		q6_caldb: q6-caldb@4ce00000 {
+			reg = <0x0 0x4ce00000 0x0 0x500000>;
+			no-map;
+		};
+
+		mlo_mem: mlo-global-mem@4db00000 {
+			reg = <0x0 0x4db00000 0x0 0x1200000>;
+			no-map;
+		};
+
+		qcn9274_host_ddr: qcn9274-host-ddr@4ed00000 {
+			reg = <0x0 0x4ed00000 0x0 0x3200000>;
+			no-map;
+		};
+	};
+
+	soc@0 {
+		leds {
+			compatible = "gpio-leds";
+
+			led-wan {
+				gpios = <&tlmm 31 GPIO_ACTIVE_HIGH>;
+				function = LED_FUNCTION_WAN;
+				color = <LED_COLOR_ID_GREEN>;
+				default-state = "off";
+			};
+
+			led-lan-1 {
+				gpios = <&tlmm 32 GPIO_ACTIVE_HIGH>;
+				function = LED_FUNCTION_LAN;
+				function-enumerator = <1>;
+				color = <LED_COLOR_ID_GREEN>;
+				default-state = "off";
+			};
+
+			led-lan-2 {
+				gpios = <&tlmm 39 GPIO_ACTIVE_HIGH>;
+				function = LED_FUNCTION_LAN;
+				function-enumerator = <2>;
+				color = <LED_COLOR_ID_GREEN>;
+				default-state = "off";
+			};
+
+			led-lan-3 {
+				gpios = <&tlmm 24 GPIO_ACTIVE_HIGH>;
+				function = LED_FUNCTION_LAN;
+				function-enumerator = <3>;
+				color = <LED_COLOR_ID_GREEN>;
+				default-state = "off";
+			};
+
+			led_status_green: led-status-green {
+				gpios = <&tlmm 33 GPIO_ACTIVE_HIGH>;
+				function = LED_FUNCTION_STATUS;
+				color = <LED_COLOR_ID_GREEN>;
+				default-state = "off";
+			};
+
+			led_status_red: led-status-red {
+				gpios = <&tlmm 34 GPIO_ACTIVE_HIGH>;
+				function = LED_FUNCTION_STATUS;
+				color = <LED_COLOR_ID_RED>;
+				default-state = "on";
+			};
+		};
+
+		gpio_keys {
+			compatible = "gpio-keys";
+			pinctrl-0 = <&button_pins>;
+			pinctrl-names = "default";
+
+			reset {
+				label = "reset";
+				linux,code = <KEY_RESTART>;
+				gpios = <&tlmm 30 GPIO_ACTIVE_LOW>;
+				debounce-interval = <60>;
+			};
+		};
+	};
+};
+
+&q6_region {
+	reg = <0x0 0x4a900000 0x0 0x2300000>;
+};
+
+&blsp1_uart0 {
+	pinctrl-0 = <&serial_0_pins>;
+	pinctrl-names = "default";
+	status = "okay";
+};
+
+&tlmm {
+	button_pins: button-pins-state {
+		pins = "gpio30";
+		function = "gpio";
+		bias-pull-up;
+	};
+
+	qspi_nand_pins: qspi_nand_pins {
+		qspi_clock {
+			pins = "gpio13";
+			function = "qspi_clk";
+			drive-strength = <8>;
+			bias-disable;
+		};
+
+		qspi_cs {
+			pins = "gpio12";
+			function = "qspi_cs";
+			drive-strength = <8>;
+			bias-disable;
+		};
+
+		qspi_data {
+			pins = "gpio8", "gpio9", "gpio10", "gpio11";
+			function = "qspi_data";
+			drive-strength = <8>;
+			bias-disable;
+		};
+	};
+
+	pcie1_default: pcie1-default-state {
+		clkreq-n-pins {
+			pins = "gpio46";
+			function = "pcie1_clk";
+			drive-strength = <8>;
+			bias-pull-up;
+		};
+
+		perst-n-pins {
+			pins = "gpio47";
+			function = "gpio";
+			drive-strength = <8>;
+			bias-pull-up;
+			output-low;
+		};
+
+		wake-n-pins {
+			pins = "gpio48";
+			function = "pcie1_wake";
+			drive-strength = <8>;
+			bias-pull-up;
+		};
+	};
+};
+
+&qpic_bam {
+	status = "okay";
+};
+
+&qpic_nand {
+	pinctrl-0 = <&qspi_nand_pins>;
+	pinctrl-names = "default";
+	assigned-clocks = <&gcc GCC_QPIC_IO_MACRO_CLK>;
+	assigned-clock-rates = <24000000>;
+	status = "okay";
+
+	flash@0 {
+		compatible = "spi-nand";
+		reg = <0>;
+		#address-cells = <1>;
+		#size-cells = <1>;
+		nand-ecc-engine = <&qpic_nand>;
+		nand-ecc-strength = <4>;
+		nand-ecc-step-size = <512>;
+
+		partitions {
+			compatible = "fixed-partitions";
+			#address-cells = <1>;
+			#size-cells = <1>;
+
+			partition@0 {
+				label = "0:sbl1";
+				reg = <0x000000 0x180000>;
+				read-only;
+			};
+
+			partition@180000 {
+				label = "0:mibib";
+				reg = <0x180000 0x100000>;
+				read-only;
+			};
+
+			partition@280000 {
+				label = "0:bootconfig";
+				reg = <0x280000 0x80000>;
+				read-only;
+			};
+
+			partition@300000 {
+				label = "0:bootconfig1";
+				reg = <0x300000 0x80000>;
+				read-only;
+			};
+
+			partition@380000 {
+				label = "0:qsee";
+				reg = <0x380000 0x240000>;
+				read-only;
+			};
+
+			partition@5c0000 {
+				label = "0:devcfg";
+				reg = <0x5c0000 0x80000>;
+				read-only;
+			};
+
+			partition@640000 {
+				label = "0:tme";
+				reg = <0x640000 0x80000>;
+				read-only;
+			};
+
+			partition@6c0000 {
+				label = "0:cdt";
+				reg = <0x6c0000 0x80000>;
+				read-only;
+			};
+
+			partition@740000 {
+				label = "0:appsblenv";
+				reg = <0x740000 0x80000>;
+			};
+
+			partition@7c0000 {
+				label = "0:appsbl";
+				reg = <0x7c0000 0x140000>;
+				read-only;
+			};
+
+			partition@900000 {
+				label = "0:art";
+				reg = <0x900000 0x200000>;
+				read-only;
+			};
+
+			partition@b00000 {
+				label = "secure-binary";
+				reg = <0xb00000 0x80000>;
+				read-only;
+			};
+
+			partition@b80000 {
+				label = "rootfs";
+				reg = <0xb80000 0x34c0000>;
+			};
+
+			partition@4040000 {
+				label = "rootfs_1";
+				reg = <0x4040000 0x34c0000>;
+			};
+
+			partition@7500000 {
+				label = "tp_data";
+				reg = <0x7500000 0xa00000>;
+				read-only;
+			};
+
+			partition@7f00000 {
+				label = "data";
+				reg = <0x7f00000 0x80000>;
+			};
+
+			partition@7f80000 {
+				label = "reserved_data";
+				reg = <0x7f80000 0x80000>;
+			};
+		};
+	};
+};
+
+&qcom_ppe {
+	status = "okay";
+
+	ethernet-ports {
+		#address-cells = <1>;
+		#size-cells = <0>;
+
+		ppe_port1: port@1 {
+			reg = <1>;
+			phy-mode = "2500base-x";
+			label = "eth0";
+			pcs-handle = <&pcs0_ch0>;
+			clocks = <&nsscc NSS_CC_PORT1_MAC_CLK>,
+				 <&nsscc NSS_CC_PORT1_RX_CLK>,
+				 <&nsscc NSS_CC_PORT1_TX_CLK>;
+			clock-names = "mac", "rx", "tx";
+			resets = <&nsscc NSS_CC_PORT1_MAC_CLK_ARES>,
+				 <&nsscc NSS_CC_PORT1_RX_CLK_ARES>,
+				 <&nsscc NSS_CC_PORT1_TX_CLK_ARES>;
+			reset-names = "mac", "rx", "tx";
+
+			fixed-link {
+				speed = <2500>;
+				full-duplex;
+				pause;
+			};
+		};
+
+		ppe_port2: port@2 {
+			reg = <2>;
+			phy-mode = "2500base-x";
+			label = "eth1";
+			pcs-handle = <&pcs1_ch0>;
+			clocks = <&nsscc NSS_CC_PORT2_MAC_CLK>,
+				 <&nsscc NSS_CC_PORT2_RX_CLK>,
+				 <&nsscc NSS_CC_PORT2_TX_CLK>;
+			clock-names = "mac", "rx", "tx";
+			resets = <&nsscc NSS_CC_PORT2_MAC_CLK_ARES>,
+				 <&nsscc NSS_CC_PORT2_RX_CLK_ARES>,
+				 <&nsscc NSS_CC_PORT2_TX_CLK_ARES>;
+			reset-names = "mac", "rx", "tx";
+
+			fixed-link {
+				speed = <2500>;
+				full-duplex;
+				pause;
+			};
+		};
+	};
+};
+
+&pcs0 {
+	status = "okay";
+};
+
+&pcs1 {
+	status = "okay";
+};
+
+&mdio {
+	pinctrl-0 = <&mdio1_pins>;
+	pinctrl-names = "default";
+	status = "okay";
+
+	qca8386_phy1: ethernet-phy@1 {
+		compatible = "ethernet-phy-id004d.d180";
+		reg = <1>;
+	};
+
+	qca8386_phy2: ethernet-phy@2 {
+		compatible = "ethernet-phy-id004d.d180";
+		reg = <2>;
+	};
+
+	qca8386_phy3: ethernet-phy@3 {
+		compatible = "ethernet-phy-id004d.d180";
+		reg = <3>;
+	};
+
+	qca8386_phy4: ethernet-phy@4 {
+		compatible = "ethernet-phy-id004d.d180";
+		reg = <4>;
+	};
+
+	switch@10 {
+		compatible = "qcom,qca8386";
+		reg = <0x10>;
+		#address-cells = <1>;
+		#size-cells = <0>;
+
+		ports {
+			#address-cells = <1>;
+			#size-cells = <0>;
+
+			port@0 {
+				reg = <0>;
+				ethernet = <&ppe_port1>;
+				phy-mode = "2500base-x";
+
+				fixed-link {
+					speed = <2500>;
+					full-duplex;
+					pause;
+				};
+			};
+
+			port@1 {
+				reg = <1>;
+				label = "wan";
+				phy-mode = "internal";
+				phy-handle = <&qca8386_phy1>;
+			};
+
+			port@2 {
+				reg = <2>;
+				label = "lan1";
+				phy-mode = "internal";
+				phy-handle = <&qca8386_phy2>;
+			};
+
+			port@3 {
+				reg = <3>;
+				label = "lan2";
+				phy-mode = "internal";
+				phy-handle = <&qca8386_phy3>;
+			};
+
+			port@4 {
+				reg = <4>;
+				label = "lan3";
+				phy-mode = "internal";
+				phy-handle = <&qca8386_phy4>;
+			};
+		};
+	};
+};
+
+&pcie1_phy {
+	status = "okay";
+};
+
+&pcie1 {
+	pinctrl-0 = <&pcie1_default>;
+	pinctrl-names = "default";
+	perst-gpios = <&tlmm 47 GPIO_ACTIVE_LOW>;
+	wake-gpios = <&tlmm 48 GPIO_ACTIVE_LOW>;
+	status = "okay";
+
+	pcie@0 {
+		wifi1: pcie@0 {
+			compatible = "pci17cb,1109";
+			reg = <0x00010000 0 0 0 0>;
+			memory-region = <&qcn9274_host_ddr>, <&mlo_mem>;
+			memory-region-names = "host-ddr-mem", "mlo-global-mem";
+			qcom,ath12k-fw-memory-mode = <1>;
+			qcom,board-id = <0x1015>;
+			qcom,num-radios = <2>;
+
+			ports {
+				#address-cells = <1>;
+				#size-cells = <0>;
+
+				port@0 {
+					reg = <0>;
+
+					wifi1_wsi_tx: endpoint {
+						remote-endpoint = <&wifi0_wsi_rx>;
+					};
+				};
+
+				port@1 {
+					reg = <1>;
+
+					wifi1_wsi_rx: endpoint {
+						remote-endpoint = <&wifi0_wsi_tx>;
+					};
+				};
+			};
+		};
+	};
+};
+
+&ref_48mhz_clk {
+	clock-div = <1>;
+	clock-mult = <1>;
+};
+
+&sleep_clk {
+	clock-frequency = <32000>;
+};
+
+&xo_board {
+	clock-div = <2>;
+	clock-mult = <1>;
+};
+
+&xo_clk {
+	clock-frequency = <48000000>;
+};
+
+&wifi0 {
+	firmware-name = "ath12k/IPQ5332/hw1.0/q6_fw1.mdt",
+			"ath12k/IPQ5332/hw1.0/iu_fw.mdt";
+	memory-region = <&q6_region>, <&host_ddr>, <&m3_dump>, <&q6_caldb>,
+			<&mlo_mem>, <&q6_etr_dump>;
+	memory-region-names = "q6-region", "host-ddr-mem", "m3-dump",
+			      "q6-caldb", "mlo-global-mem", "q6-etr-dump";
+	qcom,board-id = <0x12>;
+	qcom,rproc = <&q6v5_wcss>;
+	qcom,wsi-controller;
+	status = "okay";
+
+	ports {
+		#address-cells = <1>;
+		#size-cells = <0>;
+
+		port@0 {
+			reg = <0>;
+
+			wifi0_wsi_tx: endpoint {
+				remote-endpoint = <&wifi1_wsi_rx>;
+			};
+		};
+
+		port@1 {
+			reg = <1>;
+
+			wifi0_wsi_rx: endpoint {
+				remote-endpoint = <&wifi1_wsi_tx>;
+			};
+		};
+	};
+};
+
+&q6v5_wcss {
+	firmware-name = "ath12k/IPQ5332/hw1.0/q6_fw0.mdt";
+	qcom,bootargs_smem = <0x1fb>;
+	qcom,bootargs_version = <2>;
+	upd-firmware-names = "ath12k/IPQ5332/hw1.0/q6_fw1.mdt";
+	resets = <&gcc GCC_WCSS_BCR>, <&gcc GCC_WCSS_Q6_BCR>;
+	reset-names = "wcss_reset", "wcss_q6_reset";
+	status = "okay";
+};

@@ -1,0 +1,32 @@
+--- a/drivers/net/ethernet/qualcomm/ppe/edma_cfg_rx.c
++++ b/drivers/net/ethernet/qualcomm/ppe/edma_cfg_rx.c
+@@ -92,7 +92,8 @@ static int edma_cfg_rx_desc_ring_reset_q
+ 	struct edma_ring_info *rx = hw_info->rx;
+ 	u32 i, ret;
+ 
+-	if (unlikely(rx->num_rings > num_possible_cpus())) {
++	if (unlikely(rx->num_rings > num_possible_cpus() ||
++		     rx->num_rings > ARRAY_SIZE(edma_rx_ring_queue_map[0]))) {
+ 		pr_err("Invalid count of rxdesc rings: %d\n",
+ 		       rx->num_rings);
+ 		return -EINVAL;
+@@ -127,13 +128,18 @@ static int edma_cfg_rx_desc_ring_to_queu
+ 
+ 	/* Rxdesc ring to PPE queue mapping */
+ 	for (i = 0; i < rx->num_rings; i++) {
++		int queues[ARRAY_SIZE(edma_rx_ring_queue_map)];
+ 		struct edma_rxdesc_ring *rxdesc_ring;
++		u32 pri;
+ 
+ 		rxdesc_ring = &edma_ctx->rx_rings[i];
+ 
++		for (pri = 0; pri < ARRAY_SIZE(queues); pri++)
++			queues[pri] = edma_rx_ring_queue_map[pri][i];
++
+ 		ret = ppe_edma_ring_to_queues_config(edma_ctx->ppe_dev,
+ 						     rxdesc_ring->ring_id,
+-						ARRAY_SIZE(rx_queues), rx_queues);
++						     ARRAY_SIZE(queues), queues);
+ 		if (ret) {
+ 			pr_err("Error in configuring Rx ring to PPE queue mapping, ret: %d, id: %d\n",
+ 			       ret, rxdesc_ring->ring_id);

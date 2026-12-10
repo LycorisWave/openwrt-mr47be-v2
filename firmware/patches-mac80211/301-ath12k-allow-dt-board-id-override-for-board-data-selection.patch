@@ -1,0 +1,44 @@
+--- a/drivers/net/wireless/ath/ath12k/mhi.c
++++ b/drivers/net/wireless/ath/ath12k/mhi.c
+@@ -334,9 +334,11 @@ int ath12k_mhi_register(struct ath12k_pc
+ 	mhi_ctrl->rddm_size = ab->hw_params->rddm_size;
+ 
+ 	if (ab->hw_params->otp_board_id_register) {
+-		board_id =
+-			ath12k_pci_read32(ab, ab->hw_params->otp_board_id_register);
+-		board_id = u32_get_bits(board_id, OTP_BOARD_ID_MASK);
++		if (of_property_read_u32(ab->dev->of_node, "qcom,board-id", &board_id)) {
++			board_id =
++				ath12k_pci_read32(ab, ab->hw_params->otp_board_id_register);
++			board_id = u32_get_bits(board_id, OTP_BOARD_ID_MASK);
++		}
+ 
+ 		if (!board_id || (board_id == OTP_INVALID_BOARD_ID)) {
+ 			ath12k_dbg(ab, ATH12K_DBG_BOOT,
+--- a/drivers/net/wireless/ath/ath12k/qmi.c
++++ b/drivers/net/wireless/ath/ath12k/qmi.c
+@@ -2814,7 +2814,8 @@ int ath12k_qmi_request_target_cap(struct
+ 	struct qmi_wlanfw_cap_req_msg_v01 req = {};
+ 	struct qmi_wlanfw_cap_resp_msg_v01 resp = {};
+ 	struct qmi_txn txn;
+-	unsigned int board_id = ATH12K_BOARD_ID_DEFAULT;
++	struct device *dev = ab->dev;
++	unsigned int board_id;
+ 	int ret = 0;
+ 	int r;
+ 	int i;
+@@ -2853,10 +2854,12 @@ int ath12k_qmi_request_target_cap(struct
+ 		ab->qmi.target.chip_family = resp.chip_info.chip_family;
+ 	}
+ 
+-	if (resp.board_info_valid)
++	if (!of_property_read_u32(dev->of_node, "qcom,board-id", &board_id))
++		ab->qmi.target.board_id = board_id;
++	else if (resp.board_info_valid)
+ 		ab->qmi.target.board_id = resp.board_info.board_id;
+ 	else
+-		ab->qmi.target.board_id = board_id;
++		ab->qmi.target.board_id = ATH12K_BOARD_ID_DEFAULT;
+ 
+ 	if (resp.soc_info_valid)
+ 		ab->qmi.target.soc_id = resp.soc_info.soc_id;

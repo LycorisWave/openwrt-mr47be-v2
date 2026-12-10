@@ -1,0 +1,56 @@
+#!/bin/sh
+
+[ "$ACTION" = "add" ] || exit 0
+[ "$SUBSYSTEM" = "devcoredump" ] || exit 0
+
+. /lib/functions.sh
+
+case "$(board_name)" in
+mercusys,mr47be-v2) ;;
+*) exit 0 ;;
+esac
+
+lock=/var/run/remoteproc-recovery-check
+[ -e "$lock" ] && exit 0
+: > "$lock"
+
+(
+	sleep 20
+	rm -f "$lock"
+
+	failed=
+	for state in /sys/class/remoteproc/remoteproc*/state; do
+		[ -e "$state" ] || continue
+		[ "$(cat "$state")" = running ] && continue
+		failed="$failed $(cat "${state%/state}/name" 2>/dev/null)"
+	done
+	[ -n "$failed" ] || exit 0
+
+	logger -t wifi-recovery -p daemon.err \
+		"radio firmware did not restart after a crash ($failed ): Wi-Fi is down"
+
+	if ! grep -q " /overlay " /proc/mounts; then
+		logger -t wifi-recovery -p daemon.err \
+			"running from RAM, not rebooting: restart the router to restore Wi-Fi"
+		exit 0
+	fi
+
+	[ "$(uci -q get system.@system[0].wifi_crash_reboot)" = 0 ] && {
+		logger -t wifi-recovery -p daemon.err \
+			"wifi_crash_reboot is 0: restart the router to restore Wi-Fi"
+		exit 0
+	}
+
+	uptime=$(cut -d. -f1 /proc/uptime)
+	[ "${uptime:-0}" -ge 300 ] || {
+		logger -t wifi-recovery -p daemon.err \
+			"crash within 5 minutes of boot, not rebooting again"
+		exit 0
+	}
+
+	logger -t wifi-recovery -p daemon.err "rebooting to restore Wi-Fi"
+	sync
+	reboot
+) &
+
+exit 0

@@ -1,0 +1,64 @@
+--- a/drivers/net/wireless/ath/ath12k/core.c	2026-10-09 06:59:16.271043392 +0300
++++ b/drivers/net/wireless/ath/ath12k/core.c	2026-10-09 06:59:16.284891193 +0300
+@@ -29,6 +29,12 @@
+ MODULE_PARM_DESC(debug_mask, "Debugging mask");
+ EXPORT_SYMBOL(ath12k_debug_mask);
+ 
++unsigned int ath12k_eth_offload;
++module_param_named(eth_offload, ath12k_eth_offload, uint, 0444);
++MODULE_PARM_DESC(eth_offload,
++		 "Ethernet encap/decap offload: 0 - as advertised by firmware, 1 - force on, 2 - force off, 3 - force on except interfaces with nat in the name");
++EXPORT_SYMBOL(ath12k_eth_offload);
++
+ bool ath12k_ftm_mode;
+ module_param_named(ftm_mode, ath12k_ftm_mode, bool, 0444);
+ MODULE_PARM_DESC(ftm_mode, "Boots up in factory test mode");
+--- a/drivers/net/wireless/ath/ath12k/debug.h	2026-10-09 06:59:16.271166478 +0300
++++ b/drivers/net/wireless/ath/ath12k/debug.h	2026-10-09 06:59:16.285012467 +0300
+@@ -39,6 +39,7 @@
+ 
+ extern unsigned int ath12k_debug_mask;
+ extern bool ath12k_ftm_mode;
++extern unsigned int ath12k_eth_offload;
+ 
+ #ifdef CPTCFG_ATH12K_DEBUG
+ __printf(3, 4) void __ath12k_dbg(struct ath12k_base *ab,
+--- a/drivers/net/wireless/ath/ath12k/mac.c	2026-10-09 06:59:16.271650396 +0300
++++ b/drivers/net/wireless/ath/ath12k/mac.c	2026-10-09 06:59:16.287630820 +0300
+@@ -10255,6 +10255,15 @@
+ 	u32 param_id, param_value;
+ 	int ret;
+ 
++	if (ath12k_eth_offload == 3) {
++		struct wireless_dev *wdev = ieee80211_vif_to_wdev(vif);
++
++		if (wdev && wdev->netdev && (strstr(wdev->netdev->name, "nat") ||
++						      strstr(wdev->netdev->name, "mld")))
++			vif->offload_flags &= ~(IEEE80211_OFFLOAD_ENCAP_ENABLED |
++						IEEE80211_OFFLOAD_DECAP_ENABLED);
++	}
++
+ 	param_id = WMI_VDEV_PARAM_TX_ENCAP_TYPE;
+ 	if (vif->type != NL80211_IFTYPE_STATION &&
+ 	    vif->type != NL80211_IFTYPE_AP)
+@@ -15012,7 +15020,19 @@
+ 	ieee80211_hw_set(hw, REPORTS_LOW_ACK);
+ 	ieee80211_hw_set(hw, NO_VIRTUAL_MONITOR);
+ 
+-	if (test_bit(WMI_TLV_SERVICE_ETH_OFFLOAD, ar->wmi->wmi_ab->svc_map)) {
++	for_each_ar(ah, ar, i)
++		ath12k_info(ar->ab, "pdev %d: firmware %s the Ethernet offload service\n",
++			    ar->pdev_idx,
++			    test_bit(WMI_TLV_SERVICE_ETH_OFFLOAD,
++				     ar->wmi->wmi_ab->svc_map) ?
++			    "advertises" : "does not advertise");
++	ar = ath12k_ah_to_ar(ah, 0);
++
++	if (ath12k_eth_offload == 1 || ath12k_eth_offload == 3 ||
++	    (ath12k_eth_offload != 2 &&
++	     test_bit(WMI_TLV_SERVICE_ETH_OFFLOAD, ar->wmi->wmi_ab->svc_map))) {
++		ath12k_info(ab, "Ethernet encap/decap offload enabled (eth_offload=%u)\n",
++			    ath12k_eth_offload);
+ 		ieee80211_hw_set(hw, SUPPORTS_TX_ENCAP_OFFLOAD);
+ 		ieee80211_hw_set(hw, SUPPORTS_RX_DECAP_OFFLOAD);
+ 	}

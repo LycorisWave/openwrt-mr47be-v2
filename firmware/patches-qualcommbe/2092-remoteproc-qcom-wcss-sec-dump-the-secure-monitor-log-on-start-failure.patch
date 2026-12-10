@@ -1,0 +1,82 @@
+diff -urN a/drivers/remoteproc/qcom_q6v5_wcss_sec.c b/drivers/remoteproc/qcom_q6v5_wcss_sec.c
+--- a/drivers/remoteproc/qcom_q6v5_wcss_sec.c
++++ b/drivers/remoteproc/qcom_q6v5_wcss_sec.c
+@@ -67,6 +67,62 @@
+ 	__le32 data_size;
+ } __packed;
+ 
++/* The secure monitor keeps its own diagnostic log. The vendor device tree
++ * locates it through IMEM: a pointer at 0x8600000 + 0x720, and a buffer of
++ * 0x3000 bytes. Reading it turns an opaque SCM error number into words.
++ * Debug aid only.
++ */
++#define TZLOG_IMEM_BASE		0x8600000
++#define TZLOG_IMEM_PTR_OFF	0x720
++#define TZLOG_BUF_SIZE		0x3000
++
++static void wcss_sec_dump_tzlog(struct device *dev)
++{
++	void __iomem *imem, *log;
++	char *buf;
++	u32 phys;
++	int i, run = 0;
++
++	imem = ioremap(TZLOG_IMEM_BASE, 0x1000);
++	if (!imem)
++		return;
++	phys = readl(imem + TZLOG_IMEM_PTR_OFF);
++	iounmap(imem);
++
++	dev_err(dev, "tzlog buffer at 0x%08x\n", phys);
++	if (!phys)
++		return;
++
++	log = ioremap(phys, TZLOG_BUF_SIZE);
++	if (!log)
++		return;
++
++	buf = kmalloc(TZLOG_BUF_SIZE + 1, GFP_KERNEL);
++	if (!buf) {
++		iounmap(log);
++		return;
++	}
++	memcpy_fromio(buf, log, TZLOG_BUF_SIZE);
++	iounmap(log);
++
++	/* print only printable runs, so the console stays readable */
++	for (i = 0; i <= TZLOG_BUF_SIZE; i++) {
++		int c = (i < TZLOG_BUF_SIZE) ? (unsigned char)buf[i] : 0;
++
++		if (c >= 0x20 && c < 0x7f) {
++			run++;
++			continue;
++		}
++		if (run >= 8) {
++			buf[i] = 0;
++			dev_err(dev, "TZLOG: %s\n", buf + i - run);
++		}
++		run = 0;
++	}
++
++	kfree(buf);
++}
++
+ static int wcss_sec_start(struct rproc *rproc)
+ {
+ 	struct wcss_sec *wcss = rproc->priv;
+@@ -80,6 +136,7 @@
+ 	ret = qcom_scm_pas_auth_and_reset(wcss->desc->pasid);
+ 	if (ret) {
+ 		dev_err(dev, "wcss_reset failed\n");
++		wcss_sec_dump_tzlog(dev);
+ 		goto unprepare;
+ 	}
+ 
+@@ -87,6 +144,7 @@
+ 
+ 	if (ret == -ETIMEDOUT) {
+ 		dev_err(dev, "start timed out\n");
++		wcss_sec_dump_tzlog(dev);
+ 		qcom_scm_pas_shutdown(wcss->desc->pasid);
+ 		goto unprepare;
+ 	}

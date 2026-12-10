@@ -1,0 +1,140 @@
+name: Build MR47BE v2 Installers
+
+on:
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: "Release tag containing firmware images"
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  build-windows-exe:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x64
+            target: windows-x64
+          - arch: x86
+            target: windows-x86
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          architecture: ${{ matrix.arch }}
+      - name: Download release firmware assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release download "${{ github.event.inputs.release_tag }}" -D installer -p "mr47be-factory-webui.bin" -p "mr47be-sysupgrade.bin" -p "mr47be-factory.ubi" -p "mr47be-initramfs.itb"
+      - name: Install PyInstaller and pyserial
+        run: python -m pip install --upgrade pip pyinstaller pyserial
+      - name: Build Windows portable installer
+        shell: pwsh
+        run: |
+          $sshDir = "C:\Windows\System32\OpenSSH"
+          if (-not (Test-Path "$sshDir\ssh.exe")) { $sshDir = "C:\Program Files\OpenSSH" }
+          python installer/build-portable.py --assets installer --ssh-dir "$sshDir" --output dist --target-name "${{ matrix.target }}"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: installer-${{ matrix.target }}
+          path: dist/*.zip
+
+  build-windows-arm64:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Download release firmware assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release download "${{ github.event.inputs.release_tag }}" -D installer -p "mr47be-factory-webui.bin" -p "mr47be-sysupgrade.bin" -p "mr47be-factory.ubi" -p "mr47be-initramfs.itb"
+      - name: Package Windows ARM64 portable bundle
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $name = "mr47be-installer-windows-arm64"
+          $stage = Join-Path $PWD "dist\$name"
+          New-Item -ItemType Directory -Force -Path "$stage\runtime" | Out-Null
+          $pyZip = Join-Path $env:TEMP "python-3.11.9-embed-arm64.zip"
+          Invoke-WebRequest -Uri "https://www.python.org/ftp/python/3.11.9/python-3.11.9-embed-arm64.zip" -OutFile $pyZip
+          Expand-Archive -Path $pyZip -DestinationPath "$stage\runtime" -Force
+          $pth = Get-ChildItem "$stage\runtime" -Filter "python*._pth" | Select-Object -First 1
+          Add-Content -Path $pth.FullName -Value ".."
+          Add-Content -Path $pth.FullName -Value "..\vendor\pyserial-3.5-py2.py3-none-any.whl"
+          Add-Content -Path $pth.FullName -Value "import site"
+          Copy-Item installer\*.py "$stage\" -Force
+          Copy-Item installer\images.json "$stage\" -Force
+          foreach ($img in @("mr47be-factory-webui.bin", "mr47be-sysupgrade.bin", "mr47be-factory.ubi", "mr47be-initramfs.itb")) {
+            if (Test-Path "installer\$img") { Copy-Item "installer\$img" "$stage\" -Force }
+          }
+          if (Test-Path "installer\vendor") { Copy-Item "installer\vendor" "$stage\vendor" -Recurse -Force }
+          @'
+          @echo off
+          setlocal
+          chcp 65001 >nul 2>&1
+          set "PYTHONUTF8=1"
+          "%~dp0runtime\python.exe" "%~dp0mr47be_terminal.py" %*
+          if "%~1"=="" pause
+          '@ | Set-Content -Path "$stage\install-openwrt.cmd" -Encoding ASCII
+          Compress-Archive -Path $stage -DestinationPath "dist\$name.zip" -Force
+      - uses: actions/upload-artifact@v4
+        with:
+          name: installer-windows-arm64
+          path: dist/mr47be-installer-windows-arm64.zip
+
+  build-linux-x64:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Download release firmware assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release download "${{ github.event.inputs.release_tag }}" -D installer -p "mr47be-factory-webui.bin" -p "mr47be-sysupgrade.bin" -p "mr47be-factory.ubi" -p "mr47be-initramfs.itb"
+      - name: Build Linux x64 portable installer
+        run: |
+          python3 -m venv .venv
+          .venv/bin/pip install --upgrade pip pyinstaller pyserial
+          .venv/bin/python installer/build-portable.py --assets installer --output dist --target-name linux-x64
+      - uses: actions/upload-artifact@v4
+        with:
+          name: installer-linux-x64
+          path: dist/*.tar.gz
+
+  build-linux-cross:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: linux-x86
+            platform: linux/386
+            image: i386/debian:bookworm-slim
+          - target: linux-arm64
+            platform: linux/arm64
+            image: arm64v8/debian:bookworm-slim
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-qemu-action@v3
+      - name: Download release firmware assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release download "${{ github.event.inputs.release_tag }}" -D installer -p "mr47be-factory-webui.bin" -p "mr47be-sysupgrade.bin" -p "mr47be-factory.ubi" -p "mr47be-initramfs.itb"
+      - name: Build ${{ matrix.target }} portable installer
+        run: |
+          mkdir -p dist
+          docker run --rm --dns 8.8.8.8 --dns 1.1.1.1 --security-opt seccomp=unconfined --platform "${{ matrix.platform }}" \
+            -v "$PWD:/work" -w /work "${{ matrix.image }}" bash -exc '
+              apt-get update
+              apt-get install -y --no-install-recommends python3 python3-pip python3-venv libpython3.11 binutils gcc libc6-dev zlib1g-dev
+              python3 -m venv /tmp/venv
+              /tmp/venv/bin/pip install --upgrade pip pyinstaller pyserial
+              /tmp/venv/bin/python installer/build-portable.py --assets installer --output dist --target-name "${{ matrix.target }}"
+            '
+      - uses: actions/upload-artifact@v4
+        with:
+          name: installer-${{ matrix.target }}
+          path: dist/*.tar.gz

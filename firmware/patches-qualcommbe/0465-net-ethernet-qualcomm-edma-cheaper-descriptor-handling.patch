@@ -1,0 +1,211 @@
+diff -urN a/drivers/net/ethernet/qualcomm/ppe/edma_rx.c b/drivers/net/ethernet/qualcomm/ppe/edma_rx.c
+--- a/drivers/net/ethernet/qualcomm/ppe/edma_rx.c
++++ b/drivers/net/ethernet/qualcomm/ppe/edma_rx.c
+@@ -12,6 +12,7 @@
+ #include <linux/kernel.h>
+ #include <linux/netdevice.h>
+ #include <linux/platform_device.h>
++#include <linux/prefetch.h>
+ #include <linux/printk.h>
+ #include <linux/regmap.h>
+ 
+@@ -444,12 +445,10 @@
+ 	u32 alloc_size = rxdesc_ring->rxfill->alloc_size;
+ 	bool page_mode = rxdesc_ring->rxfill->page_mode;
+ 	struct ppe_device *ppe_dev = edma_ctx->ppe_dev;
+-	struct edma_rxdesc_pri *next_rxdesc_pri;
+ 	struct regmap *regmap = ppe_dev->regmap;
+ 	struct device *dev = ppe_dev->dev;
+ 	u32 prod_idx, cons_idx, end_idx;
+ 	u32 work_to_do, work_done = 0;
+-	struct sk_buff *next_skb;
+ 	u32 work_leftover, reg;
+ 
+ 	/* Get Rx ring producer and consumer indices. */
+@@ -471,40 +470,54 @@
+ 
+ 	rxdesc_ring->work_leftover -= work_to_do;
+ 	end_idx = (cons_idx + work_to_do) & EDMA_RX_RING_SIZE_MASK;
+-	next_rxdesc_pri = EDMA_RXDESC_PRI_DESC(rxdesc_ring, cons_idx);
+-
+-	/* Get opaque from RXDESC. */
+-	next_skb = (struct sk_buff *)EDMA_RXDESC_OPAQUE_GET(next_rxdesc_pri);
+ 
+ 	work_leftover = work_to_do & (EDMA_RX_MAX_PROCESS - 1);
+ 	while (likely(work_to_do--)) {
+-		struct edma_rxdesc_pri *rxdesc_pri;
++		struct edma_rxdesc_pri *ring_desc, *rxdesc_pri;
++		struct edma_rxdesc_pri desc;
+ 		struct net_device *ndev;
+ 		struct sk_buff *skb;
+ 		dma_addr_t dma_addr;
+ 		u32 dma_map_size;
+ 
+-		skb = next_skb;
+-		rxdesc_pri = next_rxdesc_pri;
++		/* The ring lives in uncached memory, where every field read
++		 * is a trip to RAM: take the descriptor in one copy and read
++		 * the fields from the copy. The skb comes from the same copy,
++		 * so it always belongs to this descriptor.
++		 */
++		ring_desc = EDMA_RXDESC_PRI_DESC(rxdesc_ring, cons_idx);
++		desc = *ring_desc;
++		rxdesc_pri = &desc;
++		skb = (struct sk_buff *)EDMA_RXDESC_OPAQUE_GET(rxdesc_pri);
++		prefetch(skb);
+ 		dma_addr = EDMA_RXDESC_BUFFER_ADDR_GET(rxdesc_pri);
+ 		dma_map_size = alloc_size - EDMA_RX_SKB_HEADROOM - NET_IP_ALIGN;
+ 
+-		if (!page_mode)
+-			dma_unmap_single(dev, dma_addr, dma_map_size, DMA_FROM_DEVICE);
+-		else
++		if (!page_mode) {
++			u32 sync_size = dma_map_size;
++
++			/* For a complete linear packet only the part the
++			 * hardware wrote has to be invalidated in the cache,
++			 * not the whole buffer.
++			 */
++			if (likely(!rxdesc_ring->head &&
++				   !EDMA_RXDESC_MORE_BIT_GET(rxdesc_pri)))
++				sync_size = min_t(u32, dma_map_size,
++						  EDMA_RXDESC_DATA_OFFSET_GET(rxdesc_pri) +
++						  EDMA_RXDESC_PACKET_LEN_GET(rxdesc_pri));
++
++			dma_sync_single_for_cpu(dev, dma_addr, sync_size,
++						DMA_FROM_DEVICE);
++			dma_unmap_single_attrs(dev, dma_addr, dma_map_size,
++					       DMA_FROM_DEVICE,
++					       DMA_ATTR_SKIP_CPU_SYNC);
++		} else {
+ 			dma_unmap_page(dev, dma_addr, PAGE_SIZE, DMA_FROM_DEVICE);
++		}
+ 
+ 		/* Update consumer index. */
+ 		cons_idx = (cons_idx + 1) & EDMA_RX_RING_SIZE_MASK;
+ 
+-		/* Get the next Rx descriptor and its skb. The skb must advance
+-		 * together with the descriptor on every path through this loop:
+-		 * a path that consumes the current skb without reloading it
+-		 * would reuse a freed skb on the next iteration.
+-		 */
+-		next_rxdesc_pri = EDMA_RXDESC_PRI_DESC(rxdesc_ring, cons_idx);
+-		next_skb = (struct sk_buff *)EDMA_RXDESC_OPAQUE_GET(next_rxdesc_pri);
+-
+ 		/* Handle linear packets or initial segments first. */
+ 		if (likely(!(rxdesc_ring->head))) {
+ 			ndev = edma_rx_get_src_dev(rxdesc_stats, rxdesc_pri, skb);
+@@ -529,8 +542,11 @@
+ 		}
+ 
+ 		/* Handle scatter frame processing for first/middle/last segments. */
+-		page_mode ? edma_rx_handle_nr_frags(rxdesc_ring, rxdesc_pri, skb) :
+-			edma_rx_handle_frag_list(rxdesc_ring, rxdesc_pri, skb);
++		/* A scattered frame keeps a pointer to its first descriptor
++		 * until the last segment arrives: give it the one in the ring.
++		 */
++		page_mode ? edma_rx_handle_nr_frags(rxdesc_ring, ring_desc, skb) :
++			edma_rx_handle_frag_list(rxdesc_ring, ring_desc, skb);
+ 
+ next_rx_desc:
+ 		/* Update work done. */
+diff -urN a/drivers/net/ethernet/qualcomm/ppe/edma_tx.c b/drivers/net/ethernet/qualcomm/ppe/edma_tx.c
+--- a/drivers/net/ethernet/qualcomm/ppe/edma_tx.c
++++ b/drivers/net/ethernet/qualcomm/ppe/edma_tx.c
+@@ -7,6 +7,7 @@
+  */
+ 
+ #include <linux/dma-mapping.h>
++#include <linux/io.h>
+ #include <linux/kernel.h>
+ #include <linux/netdevice.h>
+ #include <linux/platform_device.h>
+@@ -483,6 +484,7 @@
+ {
+ 	struct ppe_device *ppe_dev = edma_ctx->ppe_dev;
+ 	struct edma_txdesc_pri *txd = NULL;
++	struct edma_txdesc_pri desc = {};
+ 	struct device *dev = ppe_dev->dev;
+ 	dma_addr_t buff_addr;
+ 	u32 buf_len = 0;
+@@ -490,7 +492,6 @@
+ 	/* Get the packet length. */
+ 	buf_len = skb_headlen(skb);
+ 	txd = EDMA_TXDESC_PRI_DESC(txdesc_ring, *hw_next_to_use);
+-	memset(txd, 0, sizeof(struct edma_txdesc_pri));
+ 
+ 	/* Set the data pointer as the buffer address in the descriptor. */
+ 	buff_addr = dma_map_single(dev, skb->data, buf_len, DMA_TO_DEVICE);
+@@ -499,12 +500,17 @@
+ 		return NULL;
+ 	}
+ 
+-	EDMA_TXDESC_BUFFER_ADDR_SET(txd, buff_addr);
+-	EDMA_TXDESC_POOL_ID_SET(txd, 0);
+-	edma_tx_fill_desc(port_priv, txd, skb, stats);
++	/* The ring lives in uncached memory: build the descriptor on the
++	 * stack and store it in one go instead of clearing it in place and
++	 * then reading every word back for each field.
++	 */
++	EDMA_TXDESC_BUFFER_ADDR_SET(&desc, buff_addr);
++	EDMA_TXDESC_POOL_ID_SET(&desc, 0);
++	edma_tx_fill_desc(port_priv, &desc, skb, stats);
+ 
+ 	/* Set packet length in the descriptor. */
+-	EDMA_TXDESC_DATA_LEN_SET(txd, buf_len);
++	EDMA_TXDESC_DATA_LEN_SET(&desc, buf_len);
++	*txd = desc;
+ 	*hw_next_to_use = (*hw_next_to_use + 1) & EDMA_TX_RING_SIZE_MASK;
+ 
+ 	return txd;
+@@ -742,7 +748,6 @@
+ 	u32 num_tx_desc_needed = 0, num_desc_filled = 0;
+ 	struct ppe_device *ppe_dev = edma_ctx->ppe_dev;
+ 	struct ppe_port *port = port_priv->ppe_port;
+-	struct regmap *regmap = ppe_dev->regmap;
+ 	struct edma_txdesc_pri *txdesc = NULL;
+ 	struct device *dev = ppe_dev->dev;
+ 	int port_id = port->port_id;
+@@ -857,8 +862,11 @@
+ 
+ 	dsb(st);
+ 
++	/* Plain MMIO: this register is written for every packet, and the
++	 * regmap adds a range lookup and a lock with interrupts off.
++	 */
+ 	reg = EDMA_BASE_OFFSET + EDMA_REG_TXDESC_PROD_IDX(txdesc_ring->id);
+-	regmap_write(regmap, reg, txdesc_ring->prod_idx);
++	writel(txdesc_ring->prod_idx, ppe_dev->base + reg);
+ 
+ 	u64_stats_update_begin(&stats->syncp);
+ 	stats->tx_pkts++;
+diff -urN a/drivers/net/ethernet/qualcomm/ppe/ppe.c b/drivers/net/ethernet/qualcomm/ppe/ppe.c
+--- a/drivers/net/ethernet/qualcomm/ppe/ppe.c
++++ b/drivers/net/ethernet/qualcomm/ppe/ppe.c
+@@ -229,6 +229,7 @@
+ 		return dev_err_probe(dev, PTR_ERR(ppe_dev->regmap),
+ 				     "PPE initialize regmap failed\n");
+ 	ppe_dev->dev = dev;
++	ppe_dev->base = base;
+ 	ppe_dev->clk_rate = PPE_CLK_RATE;
+ 	ppe_dev->num_ports = num_ports;
+ 	ppe_dev->num_icc_paths = num_icc;
+diff -urN a/drivers/net/ethernet/qualcomm/ppe/ppe.h b/drivers/net/ethernet/qualcomm/ppe/ppe.h
+--- a/drivers/net/ethernet/qualcomm/ppe/ppe.h
++++ b/drivers/net/ethernet/qualcomm/ppe/ppe.h
+@@ -21,6 +21,7 @@
+  * struct ppe_device - PPE device private data.
+  * @dev: PPE device structure.
+  * @regmap: PPE register map.
++ * @base: PPE register base, for the per-packet EDMA ring index writes.
+  * @clk_rate: PPE clock rate.
+  * @num_ports: Number of PPE ports.
+  * @debugfs_root: Debugfs root entry.
+@@ -35,6 +36,7 @@
+ struct ppe_device {
+ 	struct device *dev;
+ 	struct regmap *regmap;
++	void __iomem *base;
+ 	unsigned long clk_rate;
+ 	unsigned int num_ports;
+ 	struct dentry *debugfs_root;

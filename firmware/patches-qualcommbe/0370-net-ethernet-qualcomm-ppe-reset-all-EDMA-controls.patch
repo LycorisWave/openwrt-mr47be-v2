@@ -1,0 +1,11 @@
+--- a/drivers/net/ethernet/qualcomm/ppe/edma.c
++++ b/drivers/net/ethernet/qualcomm/ppe/edma.c
+@@ -630,7 +630,7 @@ static int edma_hw_reset(void)
+ 	struct device_node *edma_np;
+ 
+ 	edma_np = of_get_child_by_name(dev->of_node, EDMA_NODE_NAME);
+-	edma_hw_rst = of_reset_control_get_exclusive(edma_np, NULL);
++	edma_hw_rst = of_reset_control_array_get_exclusive(edma_np);
+ 	if (IS_ERR(edma_hw_rst)) {
+ 		of_node_put(edma_np);
+ 		return PTR_ERR(edma_hw_rst);

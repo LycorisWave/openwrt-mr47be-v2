@@ -1,0 +1,66 @@
+'use strict';
+
+import { readfile } from 'fs';
+import { connect } from 'ubus';
+import * as nl80211 from 'nl80211';
+
+// Keep the last reading per radio for the current channel and board data.
+// The firmware reports operating power, so only sample in automatic mode.
+const observations = {};
+
+function radio_link(radio) {
+	for (let entry in radio.interfaces ?? []) {
+		if (!entry.ifname || entry.config?.mode != 'ap')
+			continue;
+
+		const iface = nl80211.request(nl80211.const.NL80211_CMD_GET_INTERFACE, 0, { dev: entry.ifname });
+		if (iface?.wiphy_freq)
+			return iface;
+
+		for (let link in iface?.mlo_links ?? []) {
+			const frequency = link?.wiphy_freq;
+			if (!frequency)
+				continue;
+
+			const band = frequency < 2500 ? '2g' : (frequency < 5925 ? '5g' : '6g');
+			if (band == radio.config?.band)
+				return link;
+		}
+	}
+}
+
+return {
+	'luci.mr47be-power': {
+		get: {
+			args: { device: 'radio0' },
+			call: function(request) {
+				const device = request.args?.device;
+				const bus = connect();
+				const radios = bus?.call('network.wireless', 'status');
+				const radio = radios?.[device];
+
+				if (!radio?.up || radio.pending)
+					return {};
+
+				const info = radio_link(radio);
+				const current = info?.wiphy_tx_power_level;
+				if (current == null)
+					return {};
+
+				const calibration = trim(readfile('/sys/module/firmware_class/parameters/path') ?? '');
+				const channel = sprintf('%J', [
+					radio.config?.country, info.wiphy_freq, radio.config?.htmode, calibration
+				]);
+				const limit = radio.config?.txpower;
+				if (limit == null || limit === '')
+					observations[device] = { channel, maximum: current / 100 };
+
+				const saved = observations[device];
+				return {
+					current: current / 100,
+					maximum: saved?.channel == channel ? saved.maximum : null
+				};
+			}
+		}
+	}
+};

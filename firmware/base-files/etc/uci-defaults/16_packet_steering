@@ -1,0 +1,8 @@
+#!/bin/sh
+
+uci -q get network.globals.packet_steering > /dev/null && exit 0
+
+uci -q batch << EOF
+  set network.globals.packet_steering='2'
+  commit network
+EOF

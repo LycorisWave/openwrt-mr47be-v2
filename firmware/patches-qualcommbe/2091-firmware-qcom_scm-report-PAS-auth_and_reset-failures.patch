@@ -1,0 +1,13 @@
+diff -urN a/drivers/firmware/qcom/qcom_scm.c b/drivers/firmware/qcom/qcom_scm.c
+--- a/drivers/firmware/qcom/qcom_scm.c
++++ b/drivers/firmware/qcom/qcom_scm.c
+@@ -777,6 +777,9 @@
+ 		goto disable_clk;
+ 
+ 	ret = qcom_scm_call(__scm->dev, &desc, &res);
++	if (ret)
++		dev_err(__scm->dev, "PAS auth_and_reset(%#x) failed: %d, detail %#llx\n",
++			pas_id, ret, (unsigned long long)res.result[0]);
+ 	qcom_scm_bw_disable();
+ 
+ disable_clk:

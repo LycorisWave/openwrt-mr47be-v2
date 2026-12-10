@@ -1,0 +1,263 @@
+diff -urN a/drivers/net/wireless/ath/ath12k/core.c b/drivers/net/wireless/ath/ath12k/core.c
+--- a/drivers/net/wireless/ath/ath12k/core.c
++++ b/drivers/net/wireless/ath/ath12k/core.c
+@@ -35,6 +35,11 @@
+ 		 "Ethernet encap/decap offload: 0 - as advertised by firmware, 1 - force on, 2 - force off, 3 - force on except interfaces with nat in the name");
+ EXPORT_SYMBOL(ath12k_eth_offload);
+ 
++unsigned int ath12k_aql = 1;
++module_param_named(aql, ath12k_aql, uint, 0444);
++MODULE_PARM_DESC(aql, "Airtime queue limits: 0 - off, 1 - on (default)");
++EXPORT_SYMBOL(ath12k_aql);
++
+ bool ath12k_ftm_mode;
+ module_param_named(ftm_mode, ath12k_ftm_mode, bool, 0444);
+ MODULE_PARM_DESC(ftm_mode, "Boots up in factory test mode");
+diff -urN a/drivers/net/wireless/ath/ath12k/debug.h b/drivers/net/wireless/ath/ath12k/debug.h
+--- a/drivers/net/wireless/ath/ath12k/debug.h
++++ b/drivers/net/wireless/ath/ath12k/debug.h
+@@ -40,6 +40,7 @@
+ extern unsigned int ath12k_debug_mask;
+ extern bool ath12k_ftm_mode;
+ extern unsigned int ath12k_eth_offload;
++extern unsigned int ath12k_aql;
+ 
+ #ifdef CPTCFG_ATH12K_DEBUG
+ __printf(3, 4) void __ath12k_dbg(struct ath12k_base *ab,
+diff -urN a/drivers/net/wireless/ath/ath12k/dp_tx.c b/drivers/net/wireless/ath/ath12k/dp_tx.c
+--- a/drivers/net/wireless/ath/ath12k/dp_tx.c
++++ b/drivers/net/wireless/ath/ath12k/dp_tx.c
+@@ -183,6 +183,37 @@
+ }
+ EXPORT_SYMBOL(ath12k_dp_tx_align_payload);
+ 
++/* mac80211 returns the airtime charged for a dropped frame to its station by
++ * looking the station up through the 802.11 header. A frame handed over in
++ * Ethernet format has none: the lookup fails and the station's share of the
++ * airtime queue limit is never given back. Name the station here instead.
++ *
++ * The caller passes the vif: by the time a completed frame is dropped, its
++ * ath12k_skb_cb has been wiped together with the tx status area it lives in.
++ */
++void ath12k_dp_tx_free_txskb(struct ieee80211_hw *hw, struct ieee80211_vif *vif,
++			     struct sk_buff *skb)
++{
++	struct ieee80211_tx_status status = { .skb = skb };
++
++	if (ath12k_aql && vif &&
++	    (IEEE80211_SKB_CB(skb)->flags & IEEE80211_TX_CTL_HW_80211_ENCAP)) {
++		struct ethhdr *eth = (struct ethhdr *)skb->data;
++
++		rcu_read_lock();
++		status.sta = ieee80211_find_sta(vif, eth->h_dest);
++		if (status.sta) {
++			ieee80211_tx_status_ext(hw, &status);
++			rcu_read_unlock();
++			return;
++		}
++		rcu_read_unlock();
++	}
++
++	ieee80211_free_txskb(hw, skb);
++}
++EXPORT_SYMBOL(ath12k_dp_tx_free_txskb);
++
+ void ath12k_dp_tx_free_txbuf(struct ath12k_dp *dp,
+ 			     struct dp_tx_ring *tx_ring,
+ 			     struct ath12k_tx_desc_params *desc_params)
+@@ -205,7 +236,7 @@
+ 
+ 	dp_pdev = ath12k_dp_to_pdev_dp(dp, pdev_idx);
+ 
+-	ieee80211_free_txskb(ath12k_pdev_dp_to_hw(dp_pdev), msdu);
++	ath12k_dp_tx_free_txskb(ath12k_pdev_dp_to_hw(dp_pdev), skb_cb->vif, msdu);
+ 
+ 	if (atomic_dec_and_test(&dp_pdev->num_tx_pending))
+ 		wake_up(&dp_pdev->tx_empty_waitq);
+diff -urN a/drivers/net/wireless/ath/ath12k/dp_tx.h b/drivers/net/wireless/ath/ath12k/dp_tx.h
+--- a/drivers/net/wireless/ath/ath12k/dp_tx.h
++++ b/drivers/net/wireless/ath/ath12k/dp_tx.h
+@@ -26,6 +26,8 @@
+ 				u8 pool_id);
+ struct ath12k_tx_desc_info *ath12k_dp_tx_assign_buffer(struct ath12k_dp *dp,
+ 						       u8 pool_id);
++void ath12k_dp_tx_free_txskb(struct ieee80211_hw *hw, struct ieee80211_vif *vif,
++			     struct sk_buff *skb);
+ void ath12k_dp_tx_free_txbuf(struct ath12k_dp *dp,
+ 			     struct dp_tx_ring *tx_ring,
+ 			     struct ath12k_tx_desc_params *desc_params);
+diff -urN a/drivers/net/wireless/ath/ath12k/mac.c b/drivers/net/wireless/ath/ath12k/mac.c
+--- a/drivers/net/wireless/ath/ath12k/mac.c
++++ b/drivers/net/wireless/ath/ath12k/mac.c
+@@ -15103,6 +15103,8 @@
+ 	wiphy_ext_feature_set(wiphy, NL80211_EXT_FEATURE_CQM_RSSI_LIST);
+ 	wiphy_ext_feature_set(wiphy, NL80211_EXT_FEATURE_STA_TX_PWR);
+ 	wiphy_ext_feature_set(wiphy, NL80211_EXT_FEATURE_ACK_SIGNAL_SUPPORT);
++	if (ath12k_aql)
++		wiphy_ext_feature_set(wiphy, NL80211_EXT_FEATURE_AQL);
+ 	if (test_bit(WMI_TLV_SERVICE_BSS_COLOR_OFFLOAD,
+ 		     ab->wmi_ab.svc_map)) {
+ 		wiphy_ext_feature_set(wiphy, NL80211_EXT_FEATURE_BSS_COLOR);
+diff -urN a/drivers/net/wireless/ath/ath12k/wifi7/dp_tx.c b/drivers/net/wireless/ath/ath12k/wifi7/dp_tx.c
+--- a/drivers/net/wireless/ath/ath12k/wifi7/dp_tx.c
++++ b/drivers/net/wireless/ath/ath12k/wifi7/dp_tx.c
+@@ -493,7 +493,7 @@
+ 	if (!peer || !peer->sta) {
+ 		ath12k_dbg(ab, ATH12K_DBG_DATA,
+ 			   "dp_tx: failed to find the peer with peer_id %d\n", peer_id);
+-		ieee80211_free_txskb(ath12k_pdev_dp_to_hw(dp_pdev), msdu);
++		ath12k_dp_tx_free_txskb(ath12k_pdev_dp_to_hw(dp_pdev), vif, msdu);
+ 		goto exit;
+ 	} else {
+ 		status.sta = peer->sta;
+@@ -675,7 +675,9 @@
+ static void ath12k_wifi7_dp_tx_complete_msdu(struct ath12k_pdev_dp *dp_pdev,
+ 					     struct ath12k_tx_desc_params *desc_params,
+ 					     struct hal_tx_status *ts,
+-					     int ring)
++					     int ring,
++					     unsigned long *wake_acs,
++					     struct ieee80211_sta **wake_sta)
+ {
+ 	struct ath12k_dp *dp = dp_pdev->dp;
+ 	struct ath12k_base *ab = dp->ab;
+@@ -709,7 +711,7 @@
+ 	rcu_read_lock();
+ 
+ 	if (!rcu_dereference(ab->pdevs_active[dp_pdev->mac_id])) {
+-		ieee80211_free_txskb(ath12k_pdev_dp_to_hw(dp_pdev), msdu);
++		ath12k_dp_tx_free_txskb(ath12k_pdev_dp_to_hw(dp_pdev), skb_cb->vif, msdu);
+ 		goto exit;
+ 	}
+ 
+@@ -768,7 +770,7 @@
+ 		 * hence drop the frame; do not update the status of frame to
+ 		 * the upper layer
+ 		 */
+-		ieee80211_free_txskb(ath12k_pdev_dp_to_hw(dp_pdev), msdu);
++		ath12k_dp_tx_free_txskb(ath12k_pdev_dp_to_hw(dp_pdev), vif, msdu);
+ 		goto exit;
+ 	default:
+ 		ath12k_dbg(ab, ATH12K_DBG_DP_TX, "tx frame is not acked status %d\n",
+@@ -788,7 +790,7 @@
+ 		ath12k_err(ab,
+ 			   "dp_tx: failed to find the peer with peer_id %d\n",
+ 			   ts->peer_id);
+-		ieee80211_free_txskb(ath12k_pdev_dp_to_hw(dp_pdev), msdu);
++		ath12k_dp_tx_free_txskb(ath12k_pdev_dp_to_hw(dp_pdev), vif, msdu);
+ 		goto exit;
+ 	}
+ 
+@@ -800,8 +802,23 @@
+ 	status_rate.rate_idx = rate;
+ 	status_rate.try_count = 1;
+ 
+-	status.rates = &status_rate;
+-	status.n_rates = 1;
++	/* mac80211 has no airtime estimate for RU (OFDMA) rates. */
++	if (!ath12k_aql ||
++	    (rate.bw != RATE_INFO_BW_HE_RU && rate.bw != RATE_INFO_BW_EHT_RU)) {
++		status.rates = &status_rate;
++		status.n_rates = 1;
++	}
++
++	/* Only for a station in full service: once mac80211 starts taking it
++	 * down, pushing more of its queue into the firmware would feed a
++	 * peer that is being deleted.
++	 */
++	if (ath12k_aql && skb_get_queue_mapping(msdu) < IEEE80211_NUM_ACS &&
++	    ath12k_sta_to_ahsta(peer->sta)->state == IEEE80211_STA_AUTHORIZED) {
++		__set_bit(skb_get_queue_mapping(msdu), wake_acs);
++		*wake_sta = peer->sta;
++	}
++
+ 	ieee80211_tx_status_ext(ath12k_pdev_dp_to_hw(dp_pdev), &status);
+ 
+ exit:
+@@ -860,6 +877,9 @@
+ 	u64 desc_va;
+ 	enum hal_wbm_rel_src_module buf_rel_source;
+ 	enum hal_wbm_tqm_rel_reason rel_status;
++	struct ieee80211_sta *wake_sta = NULL;
++	struct ieee80211_hw *wake_hw = NULL;
++	unsigned long wake_acs = 0;
+ 
+ 	spin_lock_bh(&status_ring->lock);
+ 
+@@ -888,6 +908,11 @@
+ 
+ 	spin_unlock_bh(&status_ring->lock);
+ 
++	/* One RCU section for the whole batch: the station noted for the
++	 * wake-up below has to stay valid until then.
++	 */
++	rcu_read_lock();
++
+ 	while (ATH12K_TX_COMPL_NEXT(ab, tx_ring->tx_status_tail) !=
+ 	       tx_ring->tx_status_head) {
+ 		struct hal_wbm_completion_ring_tx *tx_status;
+@@ -952,9 +977,35 @@
+ 			wake_up(&dp_pdev->tx_empty_waitq);
+ 
+ 		ath12k_wifi7_dp_tx_complete_msdu(dp_pdev, &desc_params, &ts,
+-						 tx_ring->tcl_data_ring_id);
++						 tx_ring->tcl_data_ring_id,
++						 &wake_acs, &wake_sta);
++		if (wake_sta)
++			wake_hw = ath12k_pdev_dp_to_hw(dp_pdev);
+ 		rcu_read_unlock();
+ 	}
++
++	if (wake_sta) {
++		static const u8 ac_tid[IEEE80211_NUM_ACS] = {
++			[IEEE80211_AC_VO] = 6,
++			[IEEE80211_AC_VI] = 5,
++			[IEEE80211_AC_BE] = 0,
++			[IEEE80211_AC_BK] = 1,
++		};
++		unsigned int ac;
++
++		/* Airtime was just returned: let mac80211 hand over what the
++		 * airtime queue limit was holding back. Nothing else does
++		 * that until the next packet is queued.
++		 */
++		local_bh_disable();
++		for_each_set_bit(ac, &wake_acs, IEEE80211_NUM_ACS)
++			if (wake_sta->txq[ac_tid[ac]])
++				ieee80211_handle_wake_tx_queue(wake_hw,
++							       wake_sta->txq[ac_tid[ac]]);
++		local_bh_enable();
++	}
++
++	rcu_read_unlock();
+ }
+ 
+ u32 ath12k_wifi7_dp_tx_get_vdev_bank_config(struct ath12k_base *ab,
+diff -urN a/drivers/net/wireless/ath/ath12k/wifi7/hw.c b/drivers/net/wireless/ath/ath12k/wifi7/hw.c
+--- a/drivers/net/wireless/ath/ath12k/wifi7/hw.c
++++ b/drivers/net/wireless/ath/ath12k/wifi7/hw.c
+@@ -24,6 +24,7 @@
+ #include "../debugfs_sta.h"
+ #include "../testmode.h"
+ #include "hal.h"
++#include "../dp_tx.h"
+ #include "dp_tx.h"
+ 
+ static const guid_t wcn7850_uuid = GUID_INIT(0xf634f534, 0x6147, 0x11ec,
+@@ -1008,7 +1009,7 @@
+ 		ret = ath12k_wifi7_dp_tx(dp_pdev, arvif, arsta, skb, false, 0, is_mcast);
+ 		if (unlikely(ret)) {
+ 			ath12k_warn(ar->ab, "failed to transmit frame %d\n", ret);
+-			ieee80211_free_txskb(ar->ah->hw, skb);
++			ath12k_dp_tx_free_txskb(ar->ah->hw, vif, skb);
+ 			return;
+ 		}
+ 	} else {
+@@ -1099,7 +1100,7 @@
+ 				dev_kfree_skb_any(msdu_copied);
+ 			}
+ 		}
+-		ieee80211_free_txskb(ar->ah->hw, skb);
++		ath12k_dp_tx_free_txskb(ar->ah->hw, vif, skb);
+ 	}
+ }

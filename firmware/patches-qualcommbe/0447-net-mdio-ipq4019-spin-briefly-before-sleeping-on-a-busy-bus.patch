@@ -1,0 +1,29 @@
+--- a/drivers/net/mdio/mdio-ipq4019.c
++++ b/drivers/net/mdio/mdio-ipq4019.c
+@@ -42,6 +42,11 @@
+ 
+ #define IPQ4019_MDIO_TIMEOUT	10000
+ #define IPQ4019_MDIO_SLEEP		10
++/* A frame at the usual 6.25 MHz MDC takes ~10 us: spin that long first
++ * rather than paying timer latency on every frame, then fall back to the
++ * sleeping poll so a wedged bus still yields the CPU.
++ */
++#define IPQ4019_MDIO_SPIN_US	100
+ 
+ /* MDIO clock source frequency is fixed to 100M */
+ #define IPQ_MDIO_CLK_RATE	100000000
+@@ -60,6 +65,14 @@
+ 	struct ipq4019_mdio_data *priv = bus->priv;
+ 	unsigned int busy;
+ 
++	/* sleep_us = 0 tight-loops but, unlike the _atomic variant with no
++	 * delay, still bounds the spin by time.
++	 */
++	if (!readl_poll_timeout(priv->membase + MDIO_CMD_REG, busy,
++				(busy & MDIO_CMD_ACCESS_BUSY) == 0,
++				0, IPQ4019_MDIO_SPIN_US))
++		return 0;
++
+ 	return readl_poll_timeout(priv->membase + MDIO_CMD_REG, busy,
+ 				  (busy & MDIO_CMD_ACCESS_BUSY) == 0,
+ 				  IPQ4019_MDIO_SLEEP, IPQ4019_MDIO_TIMEOUT);

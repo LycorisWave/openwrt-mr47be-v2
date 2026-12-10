@@ -1,0 +1,63 @@
+--- a/drivers/net/wireless/ath/ath12k/mac.c
++++ b/drivers/net/wireless/ath/ath12k/mac.c
+@@ -12653,6 +12653,39 @@ void ath12k_mac_op_flush(struct ieee8021
+ }
+ EXPORT_SYMBOL(ath12k_mac_op_flush);
+ 
++void ath12k_mac_op_flush_sta(struct ieee80211_hw *hw,
++			     struct ieee80211_vif *vif,
++			     struct ieee80211_sta *sta)
++{
++	struct ath12k_sta *ahsta = ath12k_sta_to_ahsta(sta);
++	struct ath12k_link_sta *arsta;
++	struct ath12k_link_vif *arvif;
++	unsigned long links = ahsta->links_map;
++	u8 link_id;
++	int ret;
++
++	lockdep_assert_wiphy(hw->wiphy);
++
++	for_each_set_bit(link_id, &links, IEEE80211_MLD_MAX_NUM_LINKS) {
++		arsta = wiphy_dereference(hw->wiphy, ahsta->link[link_id]);
++		if (!arsta)
++			continue;
++
++		arvif = arsta->arvif;
++		if (!arvif || !arvif->ar)
++			continue;
++
++		ret = ath12k_wmi_send_peer_flush_tids_cmd(arvif->ar,
++						      arsta->addr, 0xff,
++						      arvif->vdev_id);
++		if (ret)
++			ath12k_warn(arvif->ar->ab,
++				    "failed to flush sta %pM on vdev %u: %d\n",
++				    arsta->addr, arvif->vdev_id, ret);
++	}
++}
++EXPORT_SYMBOL(ath12k_mac_op_flush_sta);
++
+ static int
+ ath12k_mac_bitrate_mask_num_ht_rates(struct ath12k *ar,
+ 				     enum nl80211_band band,
+--- a/drivers/net/wireless/ath/ath12k/mac.h
++++ b/drivers/net/wireless/ath/ath12k/mac.h
+@@ -309,5 +309,8 @@ int ath12k_mac_op_get_survey(struct ieee
+ void ath12k_mac_op_flush(struct ieee80211_hw *hw, struct ieee80211_vif *vif,
+ 			 u32 queues, bool drop);
++void ath12k_mac_op_flush_sta(struct ieee80211_hw *hw,
++			     struct ieee80211_vif *vif,
++			     struct ieee80211_sta *sta);
+ void ath12k_mac_op_sta_statistics(struct ieee80211_hw *hw,
+ 				  struct ieee80211_vif *vif,
+ 				  struct ieee80211_sta *sta,
+--- a/drivers/net/wireless/ath/ath12k/wifi7/hw.c
++++ b/drivers/net/wireless/ath/ath12k/wifi7/hw.c
+@@ -1152,6 +1152,7 @@ static const struct ieee80211_ops ath12k
+ 	.set_bitrate_mask		= ath12k_mac_op_set_bitrate_mask,
+ 	.get_survey			= ath12k_mac_op_get_survey,
+ 	.flush				= ath12k_mac_op_flush,
++	.flush_sta			= ath12k_mac_op_flush_sta,
+ 	.sta_statistics			= ath12k_mac_op_sta_statistics,
+ 	.link_sta_statistics		= ath12k_mac_op_link_sta_statistics,
+ 	.remain_on_channel              = ath12k_mac_op_remain_on_channel,

@@ -1,0 +1,116 @@
+define Build/fit-inline-rootfs
+	rm -f $@.dtb $@.kernel
+	cp $@ $@.kernel
+	cp $(word 2,$(1)) $@.dtb
+	cp $@.kernel $@
+	$(call Build/fit-its,$(word 1,$(1)) $@.dtb with-rootfs)
+	$(call Build/fit-image,$(word 1,$(1)) $@.dtb with-rootfs)
+	rootfs_offset="$$(grep -oba hsqs $@ | head -n1 | cut -d: -f1)"; \
+	[ -n "$$rootfs_offset" ] || { echo "Failed to locate SquashFS in $@"; exit 1; }; \
+	pad="$$(( (4096 - ($$rootfs_offset % 4096)) % 4096 ))"; \
+	cp $(word 2,$(1)) $@.dtb; \
+	dd if=/dev/zero bs=1 count="$$pad" >> $@.dtb 2>/dev/null; \
+	cp $@.kernel $@; \
+	$(call Build/fit-its,$(word 1,$(1)) $@.dtb with-rootfs)
+	$(call Build/fit-image,$(word 1,$(1)) $@.dtb with-rootfs)
+	rm -f $@.dtb $@.kernel
+endef
+
+define Build/gl-be9300-factory
+	$(TOPDIR)/scripts/mkits-qsdk-ipq-image.sh $@.its \
+		$(TOPDIR)/target/linux/qualcommbe/image/gl-be9300-factory.bootscript \
+		hlos $(IMAGE_KERNEL) rootfs $@
+	PATH=$(LINUX_DIR)/scripts/dtc:$(PATH) mkimage -f $@.its $@.new
+	mv $@.new $@
+	rm -f $@.its
+endef
+
+define Device/ubnt_u7-pro-xgs
+	DEVICE_VENDOR := Ubiquiti
+	DEVICE_MODEL := UniFi 7
+	DEVICE_VARIANT := Pro XGS
+	DEVICE_DTS_CONFIG := config-a6a4
+	SOC := ipq5332
+	SUPPORTED_DEVICES += ubnt,u7-pro-xgs
+	DEVICE_PACKAGES := e2fsprogs f2fsck fitblk mkf2fs \
+		kmod-ath12k ath12k-firmware-qcn9274 \
+		ipq-wifi-ubnt_u7-pro-xgs kmod-leds-pwm \
+		kmod-phy-realtek rtl826x-firmware
+	KERNEL := kernel-bin | lzma
+	KERNEL_INITRAMFS := kernel-bin | lzma | \
+		fit lzma $$(KDIR)/image-$$(firstword $$(DEVICE_DTS)).dtb with-initrd | pad-to 64k
+	KERNEL_INITRAMFS_SUFFIX := .itb
+	IMAGE_SIZE := 128m
+	IMAGES := sysupgrade.itb
+	IMAGE/sysupgrade.itb := append-kernel | \
+		fit-inline-rootfs lzma $$(KDIR)/image-$$(firstword $$(DEVICE_DTS)).dtb | \
+		check-size | append-metadata
+endef
+TARGET_DEVICES += ubnt_u7-pro-xgs
+
+define Device/glinet_gl-be6500
+	$(call Device/FitImage)
+	$(call Device/UbiFit)
+	DEVICE_VENDOR := GL.iNet
+	DEVICE_MODEL := GL-BE6500
+	DEVICE_DTS_CONFIG := config@mi01.2
+	SOC := ipq5332
+	SUPPORTED_DEVICES += gl.inet,gl-be6500
+	BLOCKSIZE := 128k
+	PAGESIZE := 2048
+	KERNEL_INSTALL := 1
+	KERNEL_SIZE := 6096k
+	IMAGE_SIZE := 25344k
+	IMAGES += factory.bin
+	IMAGE/factory.bin := append-ubi | append-gl-metadata
+	DEVICE_PACKAGES := kmod-ath12k ath12k-firmware-ipq5332 \
+		ath12k-firmware-qcn9274 ipq-wifi-glinet_gl-be6500 \
+		kmod-hwmon-pwmfan kmod-qrtr-smd kmod-rtl837x-dsa
+endef
+TARGET_DEVICES += glinet_gl-be6500
+
+define Device/glinet_gl-be9300
+	$(call Device/FitImage)
+	$(call Device/EmmcImage)
+	DEVICE_VENDOR := GL.iNet
+	DEVICE_MODEL := GL-BE9300
+	DEVICE_ALT0_VENDOR := GL.iNet
+	DEVICE_ALT0_MODEL := Flint 3
+	DEVICE_DTS_CONFIG := config-1
+	SOC := ipq5332
+	SUPPORTED_DEVICES += gl.inet,gl-be9300
+	IMAGE/factory.bin := append-rootfs | pad-rootfs | pad-to 64k | \
+		gl-be9300-factory | append-gl-metadata
+	DEVICE_PACKAGES := kmod-ath12k ath12k-firmware-ipq5332 \
+		ath12k-firmware-qcn9274 ipq-wifi-glinet_gl-be9300 \
+		kmod-hwmon-pwmfan kmod-qrtr-smd kmod-rtl837x-dsa \
+		kmod-phy-realtek ethtool e2fsprogs f2fsck mkf2fs dumpimage \
+		kmod-usb-core kmod-usb2 kmod-usb3 kmod-usb-dwc3 \
+		kmod-usb-dwc3-qcom kmod-usb-xhci-hcd kmod-scsi-core \
+		kmod-usb-storage kmod-usb-storage-uas kmod-fs-ext4 \
+		block-mount blockd usbutils
+endef
+TARGET_DEVICES += glinet_gl-be9300
+
+define Device/mercusys_mr47be-v2
+	$(call Device/FitImageLzma)
+	$(call Device/UbiFit)
+	DEVICE_VENDOR := Mercusys
+	DEVICE_MODEL := MR47BE
+	DEVICE_VARIANT := v2
+	DEVICE_DTS_CONFIG := config@mi01.6
+	SOC := ipq5332
+	SUPPORTED_DEVICES += mercusys,mr47be-v2
+	BLOCKSIZE := 128k
+	PAGESIZE := 2048
+	KERNEL_INSTALL := 1
+	KERNEL_SIZE := 6096k
+	IMAGE_SIZE := 52544k
+	KERNEL_INITRAMFS := kernel-bin | lzma | \
+		fit lzma $$(KDIR)/image-$$(firstword $$(DEVICE_DTS)).dtb with-initrd | pad-to 64k
+	KERNEL_INITRAMFS_SUFFIX := .itb
+	DEVICE_PACKAGES := kmod-ath12k ath12k-firmware-ipq5332 \
+		ath12k-firmware-qcn9274 kmod-qrtr-smd ubi-utils dumpimage uboot-envtools \
+		-wpad-basic-mbedtls wpad-mbedtls
+endef
+TARGET_DEVICES += mercusys_mr47be-v2
