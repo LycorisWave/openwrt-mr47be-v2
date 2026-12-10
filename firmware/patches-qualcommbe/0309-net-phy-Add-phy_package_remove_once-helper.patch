@@ -1,0 +1,40 @@
+--- a/drivers/net/phy/phy_package.c
++++ b/drivers/net/phy/phy_package.c
+@@ -178,6 +178,12 @@ bool phy_package_probe_once(struct phy_d
+ }
+ EXPORT_SYMBOL_GPL(phy_package_probe_once);
+ 
++bool phy_package_remove_once(struct phy_device *phydev)
++{
++	return __phy_package_set_once(phydev, 2);
++}
++EXPORT_SYMBOL_GPL(phy_package_remove_once);
++
+ /**
+  * phy_package_join - join a common PHY group
+  * @phydev: target phy_device struct
+--- a/drivers/net/phy/phylib.h
++++ b/drivers/net/phy/phylib.h
+@@ -23,6 +23,7 @@ int __phy_package_write_mmd(struct phy_d
+ 			    u32 regnum, u16 val);
+ bool phy_package_init_once(struct phy_device *phydev);
+ bool phy_package_probe_once(struct phy_device *phydev);
++bool phy_package_remove_once(struct phy_device *phydev);
+ int phy_package_join(struct phy_device *phydev, int base_addr, size_t priv_size);
+ int of_phy_package_join(struct phy_device *phydev, size_t priv_size);
+ void phy_package_leave(struct phy_device *phydev);
+--- a/drivers/net/phy/qcom/qca808x.c
++++ b/drivers/net/phy/qcom/qca808x.c
+@@ -1,11 +1,11 @@
+ // SPDX-License-Identifier: GPL-2.0+
+ 
+-#include <dt-bindings/net/qcom,qca808x.h>
+ #include <linux/phy.h>
+ #include <linux/module.h>
+ #include <linux/of.h>
+ #include <linux/reset.h>
+ #include <linux/clk.h>
++#include <dt-bindings/net/qcom,qca808x.h>
+ 
+ #include "../phylib.h"
+ #include "qcom.h"

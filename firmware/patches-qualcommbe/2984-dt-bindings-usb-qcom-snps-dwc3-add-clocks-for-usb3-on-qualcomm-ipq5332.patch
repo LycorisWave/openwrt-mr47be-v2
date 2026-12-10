@@ -1,0 +1,36 @@
+--- a/Documentation/devicetree/bindings/usb/qcom,snps-dwc3.yaml
++++ b/Documentation/devicetree/bindings/usb/qcom,snps-dwc3.yaml
+@@ -167,7 +167,6 @@ allOf:
+           contains:
+             enum:
+               - qcom,ipq4019-dwc3
+-              - qcom,ipq5332-dwc3
+     then:
+       properties:
+         clocks:
+@@ -180,6 +179,25 @@ allOf:
+ 
+   - if:
+       properties:
++        compatible:
++          contains:
++            enum:
++              - qcom,ipq5332-dwc3
++    then:
++      properties:
++        clocks:
++          minItems: 5
++          maxItems: 5
++        clock-names:
++          items:
++            - const: core
++            - const: sleep
++            - const: mock_utmi
++            - const: aux
++            - const: lfps
++
++  - if:
++      properties:
+         compatible:
+           contains:
+             enum:

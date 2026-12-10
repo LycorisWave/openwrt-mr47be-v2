@@ -1,0 +1,34 @@
+diff --git a/drivers/net/wireless/ath/ath12k/qmi.c b/drivers/net/wireless/ath/ath12k/qmi.c
+index fd762b5d7bb5..c176cc150f64 100644
+--- a/drivers/net/wireless/ath/ath12k/qmi.c
++++ b/drivers/net/wireless/ath/ath12k/qmi.c
+@@ -1772,7 +1772,8 @@ static const struct qmi_elem_info qmi_wlanfw_shadow_reg_cfg_s_v01_ei[] = {
+ 	},
+ 	{
+ 		.data_type	= QMI_EOTI,
+-		.array_type	= QMI_COMMON_TLV_TYPE,
++		.array_type	= NO_ARRAY,
++		.tlv_type	= QMI_COMMON_TLV_TYPE,
+ 	},
+ };
+ 
+@@ -2003,15 +2004,17 @@ static const struct qmi_elem_info qmi_wlanfw_wlan_cfg_resp_msg_v01_ei[] = {
+ 
+ static const struct qmi_elem_info qmi_wlanfw_mem_ready_ind_msg_v01_ei[] = {
+ 	{
+ 		.data_type = QMI_EOTI,
+ 		.array_type = NO_ARRAY,
++		.tlv_type = QMI_COMMON_TLV_TYPE,
+ 	},
+ };
+ 
+ static const struct qmi_elem_info qmi_wlanfw_fw_ready_ind_msg_v01_ei[] = {
+ 	{
+ 		.data_type = QMI_EOTI,
+ 		.array_type = NO_ARRAY,
++		.tlv_type = QMI_COMMON_TLV_TYPE,
+ 	},
+ };
+ 
+-- 
+2.53.0

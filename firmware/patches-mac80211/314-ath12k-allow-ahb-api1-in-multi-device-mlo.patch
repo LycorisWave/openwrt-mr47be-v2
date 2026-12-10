@@ -1,0 +1,27 @@
+--- a/drivers/net/wireless/ath/ath12k/core.c
++++ b/drivers/net/wireless/ath/ath12k/core.c
+@@ -2216,12 +2216,24 @@ void ath12k_core_hw_group_set_mlo_capabl
+ 		if (!ab)
+ 			continue;
+ 
++		/* AHB firmware is loaded through split MDT images and has no
++		 * firmware-2.bin feature bitmap. The WSI graph describes whether
++		 * the device participates in an inter-device MLO group.
++		 */
++		if (ab->hif.bus == ATH12K_BUS_AHB && !ab->fw.fw_features_valid)
++			continue;
++
+ 		/* even if 1 device's firmware feature indicates MLO
+ 		 * unsupported, make MLO unsupported for the whole group
+ 		 */
+ 		if (!ath12k_fw_feature_supported(ab, ATH12K_FW_FEATURE_MLO)) {
++			ath12k_info(ab, "WSI group %d: MLO disabled by firmware feature\n",
++				    ag->id);
+ 			ag->mlo_capable = false;
+ 			return;
+ 		}
+ 	}
++
++	ath12k_info(ag->ab[0], "WSI group %d: MLO enabled for %d devices\n",
++		    ag->id, ag->num_devices);
+ }

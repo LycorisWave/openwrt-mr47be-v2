@@ -1,0 +1,12 @@
+{
+	"luci-app-mr47be": {
+		"description": "MR47BE wireless power option",
+		"read": {
+			"file": { "/sys/module/firmware_class/parameters/path": [ "read" ] },
+			"uci": [ "mr47be" ]
+		},
+		"write": {
+			"uci": [ "mr47be" ]
+		}
+	}
+}

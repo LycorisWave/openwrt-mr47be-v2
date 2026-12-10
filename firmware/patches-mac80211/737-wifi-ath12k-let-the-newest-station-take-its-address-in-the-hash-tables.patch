@@ -1,0 +1,46 @@
+--- a/drivers/net/wireless/ath/ath12k/mac.c
++++ b/drivers/net/wireless/ath/ath12k/mac.c
+@@ -7254,13 +7254,15 @@
+ 	 * In case of Split PHY and roaming scenario, pdev idx
+ 	 * might differ but both the pdev will share same rhash
+ 	 * table. In that case update the rhash table if link_sta is
+-	 * already present
++	 * already present. The same holds for a station that moves
++	 * to another BSS of this radio while the previous BSS still
++	 * knows it: the newest entry takes the address.
+ 	 */
+ 	temp_arsta = ath12k_link_sta_find_by_addr(ab, arsta->addr);
+-	if (temp_arsta && temp_arsta->arvif->ar != ar)
++	if (temp_arsta && temp_arsta != arsta)
+ 		ath12k_link_sta_rhash_delete(ab, temp_arsta);
+ 
+-	ret = ath12k_link_sta_rhash_add(ab, arsta);
++	ret = temp_arsta == arsta ? 0 : ath12k_link_sta_rhash_add(ab, arsta);
+ 	spin_unlock_bh(&ab->base_lock);
+ 	if (ret) {
+ 		ath12k_warn(ab, "Failed to add arsta: %pM to hash table, ret: %d",
+--- a/drivers/net/wireless/ath/ath12k/dp_peer.c
++++ b/drivers/net/wireless/ath/ath12k/dp_peer.c
+@@ -594,7 +594,13 @@
+ 	 * already present
+ 	 */
+ 	temp_peer = ath12k_dp_link_peer_find_by_addr(dp, addr);
+-	if (temp_peer && temp_peer->hw_link_id != hw_link_id)
++	if (temp_peer == peer) {
++		ret = 0;
++		goto out;
++	}
++
++	/* also a station that moved to another BSS of this radio */
++	if (temp_peer)
+ 		ath12k_dp_link_peer_rhash_delete(dp, temp_peer);
+ 
+ 	ret = ath12k_dp_link_peer_rhash_add(dp, peer);
+@@ -608,6 +614,7 @@
+ 			ath12k_dp_link_peer_rhash_add(dp, temp_peer);
+ 	}
+ 
++out:
+ 	spin_unlock_bh(&dp->dp_lock);
+ 
+ 	return ret;

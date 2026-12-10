@@ -1,0 +1,9 @@
+#!/bin/sh
+
+. /lib/functions.sh
+
+[ "$(board_name)" = "mercusys,mr47be-v2" ] || exit 0
+
+echo "net.core.netdev_max_backlog=200" > /etc/sysctl.d/12-input-queue.conf
+
+exit 0

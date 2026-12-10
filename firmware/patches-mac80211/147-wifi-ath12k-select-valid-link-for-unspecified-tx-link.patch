@@ -1,0 +1,19 @@
+--- a/drivers/net/wireless/ath/ath12k/mac.c
++++ b/drivers/net/wireless/ath/ath12k/mac.c
+@@ -8704,12 +8704,17 @@ static u8 ath12k_mac_get_tx_link(struct
+ 	struct ieee80211_link_sta *link_sta;
+ 	struct ieee80211_bss_conf *bss_conf;
+ 	struct ath12k_sta *ahsta;
++	unsigned long links_map;
+ 
+ 	/* Use the link id passed or the default vif link */
+ 	if (!sta) {
+ 		if (link != IEEE80211_LINK_UNSPECIFIED)
+ 			return link;
+ 
++		links_map = vif->active_links & ahvif->links_map;
++		if (links_map)
++			return __ffs(links_map);
++
+ 		return ahvif->deflink.link_id;
+ 	}

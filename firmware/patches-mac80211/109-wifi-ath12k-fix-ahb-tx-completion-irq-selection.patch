@@ -1,0 +1,16 @@
+--- a/drivers/net/wireless/ath/ath12k/ahb.c
++++ b/drivers/net/wireless/ath/ath12k/ahb.c
+@@ -583,9 +583,11 @@ static int ath12k_ahb_config_ext_irq(str
+ 		netif_napi_add(irq_grp->napi_ndev, &irq_grp->napi,
+ 			       ath12k_ahb_ext_grp_napi_poll);
+ 
++		/* TX masks use logical TCL ring indices.  WBM ring numbers are
++		 * hardware mappings and are not necessarily contiguous.
++		 */
+ 		for (j = 0; j < DP_TCL_NUM_RING_MAX; j++) {
+-			if (ring_mask->tx[i] &
+-			    BIT(ab->hal.tcl_to_wbm_rbm_map[j].wbm_ring_num) &&
++			if (ring_mask->tx[i] & BIT(j) &&
+ 			    num_irq < ATH12K_EXT_IRQ_NUM_MAX) {
+ 				irq_grp->irqs[num_irq++] =
+ 					wbm2host_tx_completions_ring1 - j;

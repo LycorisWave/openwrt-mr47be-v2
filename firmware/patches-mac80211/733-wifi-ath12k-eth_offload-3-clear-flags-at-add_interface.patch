@@ -1,0 +1,23 @@
+diff -urN a/drivers/net/wireless/ath/ath12k/mac.c b/drivers/net/wireless/ath/ath12k/mac.c
+--- a/drivers/net/wireless/ath/ath12k/mac.c
++++ b/drivers/net/wireless/ath/ath12k/mac.c
+@@ -10958,6 +10958,19 @@
+ 		break;
+ 	}
+ 
++	/* eth_offload=3: mac80211 picks the transmit path right after this
++	 * call, so an interface that is to stay in native Wi-Fi mode has to
++	 * lose the offload flags here, not when its vdev is created.
++	 */
++	if (ath12k_eth_offload == 3) {
++		struct wireless_dev *wdev = ieee80211_vif_to_wdev(vif);
++
++		if (wdev && wdev->netdev && (strstr(wdev->netdev->name, "nat") ||
++						      strstr(wdev->netdev->name, "mld")))
++			vif->offload_flags &= ~(IEEE80211_OFFLOAD_ENCAP_ENABLED |
++						IEEE80211_OFFLOAD_DECAP_ENABLED);
++	}
++
+ 	/* Defer vdev creation until assign_chanctx or hw_scan is initiated as driver
+ 	 * will not know if this interface is an ML vif at this point.
+ 	 */

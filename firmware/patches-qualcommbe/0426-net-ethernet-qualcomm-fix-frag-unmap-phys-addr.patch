@@ -1,0 +1,43 @@
+--- a/drivers/net/ethernet/qualcomm/ppe/edma_tx.c
++++ b/drivers/net/ethernet/qualcomm/ppe/edma_tx.c
+@@ -195,8 +195,18 @@
+ 				} else {
+ 					skb_frag_t *frag = &skb_shinfo(skb)->frags[frag_index];
+ 
+-					dma_unmap_page(dev, virt_to_phys(frag),
+-						       PAGE_SIZE, DMA_TO_DEVICE);
++					/* virt_to_phys(frag) is the address of the
++					 * skb_frag_t descriptor itself (skb_shinfo
++					 * metadata), not of the page it describes --
++					 * that page was mapped via skb_frag_dma_map()
++					 * at submission time. Unmapping the wrong
++					 * address triggers cache maintenance on
++					 * unrelated memory on this non-dma-coherent
++					 * device, corrupting whatever happens to sit
++					 * in that PAGE_SIZE window.
++					 */
++					dma_unmap_page(dev, virt_to_phys(skb_frag_address(frag)),
++						       skb_frag_size(frag), DMA_TO_DEVICE);
+ 				}
+ 			}
+ 
+@@ -342,7 +352,7 @@
+ 		if (unlikely(buf_len == 0))
+ 			continue;
+ 
+-		dma_unmap_page(dev, virt_to_phys(frag), PAGE_SIZE,
++		dma_unmap_page(dev, virt_to_phys(skb_frag_address(frag)), buf_len,
+ 			       DMA_TO_DEVICE);
+ 	}
+ }
+@@ -531,8 +541,8 @@
+ 			if (unlikely(skb_frag_size(frag) == 0))
+ 				continue;
+ 
+-			dma_unmap_page(dev, virt_to_phys(frag),
+-				       PAGE_SIZE, DMA_TO_DEVICE);
++			dma_unmap_page(dev, virt_to_phys(skb_frag_address(frag)),
++				       skb_frag_size(frag), DMA_TO_DEVICE);
+ 			cnt_sg_frag_list += 1;
+ 			if (cnt_sg_frag_list == num_sg_frag_list)
+ 				return;

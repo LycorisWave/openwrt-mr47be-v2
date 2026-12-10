@@ -1,0 +1,11 @@
+--- a/drivers/net/wireless/ath/ath12k/mac.c
++++ b/drivers/net/wireless/ath/ath12k/mac.c
+@@ -6912,6 +6912,9 @@ static void ath12k_mac_dec_num_stations(
+ 
+ 	lockdep_assert_wiphy(ath12k_ar_to_hw(ar)->wiphy);
+ 
++	if (!ar->num_stations)
++		return;
++
+ 	if (arvif->ahvif->vdev_type == WMI_VDEV_TYPE_STA && !sta->tdls)
+ 		return;

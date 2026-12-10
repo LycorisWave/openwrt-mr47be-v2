@@ -1,0 +1,99 @@
+--- a/include/linux/dsa/tag_qca.h	2026-10-03 23:57:16.184913993 +0300
++++ b/include/linux/dsa/tag_qca.h	2026-10-03 23:57:16.220681922 +0300
+@@ -82,6 +82,10 @@
+ 				   struct sk_buff *skb);
+ 	void (*mib_autocast_handler)(struct dsa_switch *ds,
+ 				     struct sk_buff *skb);
++	/* Non-zero when the switch marks frames to the CPU port with a per-port
++	 * 802.1Q VLAN (rx_vlan_base + port number) instead of the QCA header.
++	 */
++	u16 rx_vlan_base;
+ };
+ 
+ #endif /* __TAG_QCA_H */
+--- a/net/dsa/tag_qca.c	2026-10-03 23:57:16.182131611 +0300
++++ b/net/dsa/tag_qca.c	2026-10-03 23:57:16.221762541 +0300
+@@ -5,6 +5,7 @@
+ 
+ #include <linux/etherdevice.h>
+ #include <linux/bitfield.h>
++#include <linux/if_vlan.h>
+ #include <net/dsa.h>
+ #include <linux/dsa/tag_qca.h>
+ 
+@@ -33,6 +34,40 @@
+ 	return skb;
+ }
+ 
++/* A conduit whose packet parser cannot look past the QCA header (the Qualcomm
++ * PPE, for one) sees every frame from the switch as the same non-IP flow and
++ * delivers all of them to one receive ring. Such a switch can be set up to
++ * mark frames to the CPU port with a per-port 802.1Q VLAN instead: the VID
++ * gives the source port, and the conduit can hash on the IP headers.
++ */
++static struct sk_buff *qca_tag_rcv_vlan(struct sk_buff *skb,
++					struct net_device *dev, u16 base)
++{
++	__be16 *phdr;
++	u16 vid;
++
++	if (unlikely(!pskb_may_pull(skb, VLAN_HLEN)))
++		return NULL;
++
++	phdr = dsa_etype_header_pos_rx(skb);
++	if (unlikely(*phdr != htons(ETH_P_8021Q)))
++		return NULL;
++
++	vid = ntohs(*(phdr + 1)) & VLAN_VID_MASK;
++	if (unlikely(vid < base))
++		return NULL;
++
++	skb->dev = dsa_conduit_find_user(dev, 0, vid - base);
++	if (!skb->dev)
++		return NULL;
++
++	/* Remove the VLAN tag and recalculate checksum */
++	skb_pull_rcsum(skb, VLAN_HLEN);
++	dsa_strip_etype_header(skb, VLAN_HLEN);
++
++	return skb;
++}
++
+ static struct sk_buff *qca_tag_rcv(struct sk_buff *skb, struct net_device *dev)
+ {
+ 	struct qca_tagger_data *tagger_data;
+@@ -47,6 +82,9 @@
+ 
+ 	tagger_data = ds->tagger_data;
+ 
++	if (tagger_data->rx_vlan_base)
++		return qca_tag_rcv_vlan(skb, dev, tagger_data->rx_vlan_base);
++
+ 	if (unlikely(!pskb_may_pull(skb, QCA_HDR_LEN)))
+ 		return NULL;
+ 
+@@ -89,6 +127,16 @@
+ 	return skb;
+ }
+ 
++static void qca_tag_flow_dissect(const struct sk_buff *skb, __be16 *proto,
++				 int *offset)
++{
++	struct qca_tagger_data *tagger_data = skb->dev->dsa_ptr->ds->tagger_data;
++	int tag_len = tagger_data->rx_vlan_base ? VLAN_HLEN : QCA_HDR_LEN;
++
++	*offset = tag_len;
++	*proto = ((__be16 *)skb->data)[(tag_len / 2) - 1];
++}
++
+ static int qca_tag_connect(struct dsa_switch *ds)
+ {
+ 	struct qca_tagger_data *tagger_data;
+@@ -115,6 +163,7 @@
+ 	.disconnect = qca_tag_disconnect,
+ 	.xmit	= qca_tag_xmit,
+ 	.rcv	= qca_tag_rcv,
++	.flow_dissect = qca_tag_flow_dissect,
+ 	.needed_headroom = QCA_HDR_LEN,
+ 	.promisc_on_conduit = true,
+ };

@@ -1,0 +1,71 @@
+diff -urN a/drivers/net/wireless/ath/ath12k/wifi7/hw.c b/drivers/net/wireless/ath/ath12k/wifi7/hw.c
+--- a/drivers/net/wireless/ath/ath12k/wifi7/hw.c
++++ b/drivers/net/wireless/ath/ath12k/wifi7/hw.c
+@@ -293,6 +293,50 @@
+ 	},
+ };
+ 
++/* IPQ5332: the interrupt of the fourth TX completion ring (WBM2SW4) is only
++ * raised on the batch threshold, never on the timer, so the completions of
++ * frames sent through the fourth TCL ring wait until 256 of them have piled
++ * up. Use three TX rings there.
++ */
++static const struct ath12k_hw_ring_mask ath12k_wifi7_hw_ring_mask_ipq5332_3tx = {
++	.tx  = {
++		ATH12K_TX_RING_MASK_0,
++		ATH12K_TX_RING_MASK_1,
++		ATH12K_TX_RING_MASK_2,
++	},
++	.rx_mon_dest = {
++		0, 0, 0, 0, 0, 0, 0, 0,
++		ATH12K_RX_MON_RING_MASK_0,
++	},
++	.rx = {
++		0, 0, 0, 0,
++		ATH12K_RX_RING_MASK_0,
++		ATH12K_RX_RING_MASK_1,
++		ATH12K_RX_RING_MASK_2,
++		ATH12K_RX_RING_MASK_3,
++	},
++	.rx_err = {
++		0, 0, 0,
++		ATH12K_RX_ERR_RING_MASK_0,
++	},
++	.rx_wbm_rel = {
++		0, 0, 0,
++		ATH12K_RX_WBM_REL_RING_MASK_0,
++	},
++	.reo_status = {
++		0, 0, 0,
++		ATH12K_REO_STATUS_RING_MASK_0,
++	},
++	.host2rxdma = {
++		0, 0, 0,
++		ATH12K_HOST2RXDMA_RING_MASK_0,
++	},
++	.tx_mon_dest = {
++		ATH12K_TX_MON_RING_MASK_0,
++		ATH12K_TX_MON_RING_MASK_1,
++	},
++};
++
+ static const struct ath12k_hw_ring_mask ath12k_wifi7_hw_ring_mask_wcn7850 = {
+ 	.tx  = {
+ 		ATH12K_TX_RING_MASK_0,
+@@ -635,7 +679,7 @@
+ 		.internal_sleep_clock = false,
+ 
+ 		.hw_ops = &qcn9274_ops,
+-		.ring_mask = &ath12k_wifi7_hw_ring_mask_ipq5332,
++		.ring_mask = &ath12k_wifi7_hw_ring_mask_ipq5332_3tx,
+ 
+ 		.host_ce_config = ath12k_wifi7_host_ce_config_ipq5332,
+ 		.ce_count = 12,
+@@ -665,7 +709,7 @@
+ 		.supports_shadow_regs = false,
+ 
+ 		.num_tcl_banks = 48,
+-		.max_tx_ring = 4,
++		.max_tx_ring = 3,
+ 
+ 		.wmi_init = &ath12k_wifi7_wmi_init_qcn9274,

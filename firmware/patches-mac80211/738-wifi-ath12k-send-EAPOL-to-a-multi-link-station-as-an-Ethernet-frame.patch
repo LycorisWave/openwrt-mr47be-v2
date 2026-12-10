@@ -1,0 +1,68 @@
+--- a/drivers/net/wireless/ath/ath12k/wifi7/hw.c
++++ b/drivers/net/wireless/ath/ath12k/wifi7/hw.c
+@@ -943,6 +943,36 @@
+ 	},
+ };
+ 
++/* Turn the native-WiFi EAPOL frame mac80211 hands over for an encap-offload
++ * vif ([802.11 hdr][LLC/SNAP][EAPOL]) into an Ethernet frame.
++ */
++static int ath12k_wifi7_eapol_to_8023(struct sk_buff *skb)
++{
++	struct ieee80211_hdr *hdr = (struct ieee80211_hdr *)skb->data;
++	unsigned int hdrlen = ieee80211_hdrlen(hdr->frame_control);
++	u8 da[ETH_ALEN], sa[ETH_ALEN];
++	struct ethhdr *ehdr;
++
++	if (skb->len < hdrlen + sizeof(rfc1042_header) + 2 ||
++	    memcmp(skb->data + hdrlen, rfc1042_header, sizeof(rfc1042_header)))
++		return -EINVAL;
++
++	ether_addr_copy(da, ieee80211_get_DA(hdr));
++	ether_addr_copy(sa, ieee80211_get_SA(hdr));
++
++	/* mac80211 may still hold a clone for the TX status report */
++	if (skb_cow_head(skb, 0))
++		return -ENOMEM;
++
++	skb_pull(skb, hdrlen + sizeof(rfc1042_header));
++	ehdr = skb_push(skb, 2 * ETH_ALEN);
++	ether_addr_copy(ehdr->h_dest, da);
++	ether_addr_copy(ehdr->h_source, sa);
++	skb_reset_mac_header(skb);
++
++	return 0;
++}
++
+ /* Note: called under rcu_read_lock() */
+ static void ath12k_wifi7_mac_op_tx(struct ieee80211_hw *hw,
+ 				   struct ieee80211_tx_control *control,
+@@ -989,6 +1019,28 @@
+ 		skb_cb->flags |= ATH12K_SKB_CIPHER_SET;
+ 	}
+ 
++	/* The raw native-WiFi path that carries EAPOL in an encap-offload vif
++	 * keeps the MLD addresses of the frame; firmware that does not
++	 * advertise the Ethernet offload service then never delivers it to a
++	 * station associated on two links (EAPOL 1/4 is lost, the handshake
++	 * times out). Hand EAPOL for a multi-link station over as an Ethernet
++	 * frame: the firmware picks the link, translates the addresses and
++	 * encrypts once a pairwise key is installed, as for any other data.
++	 */
++	if (sta && sta->mlo &&
++	    (vif->offload_flags & IEEE80211_OFFLOAD_ENCAP_ENABLED) &&
++	    !(info_flags & IEEE80211_TX_CTL_HW_80211_ENCAP) &&
++	    skb->protocol == cpu_to_be16(ETH_P_PAE) &&
++	    ieee80211_is_data(hdr->frame_control)) {
++		if (ath12k_wifi7_eapol_to_8023(skb)) {
++			ieee80211_free_txskb(hw, skb);
++			return;
++		}
++		info->flags |= IEEE80211_TX_CTL_HW_80211_ENCAP;
++		info_flags = info->flags;
++		hdr = (struct ieee80211_hdr *)skb->data;
++	}
++
+ 	/* handle only for MLO case, use deflink for non MLO case */
+ 	if (ieee80211_vif_is_mld(vif)) {
+ 		links_map = vif->active_links & ahvif->links_map;

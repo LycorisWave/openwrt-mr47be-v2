@@ -1,0 +1,13 @@
+{
+	"admin/network/mr47be-power": {
+		"title": "Wireless power",
+		"order": 16,
+		"action": {
+			"type": "view",
+			"path": "mr47be/power"
+		},
+		"depends": {
+			"acl": [ "luci-app-mr47be" ]
+		}
+	}
+}

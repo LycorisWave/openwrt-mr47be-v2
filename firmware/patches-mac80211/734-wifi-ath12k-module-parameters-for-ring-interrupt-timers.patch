@@ -1,0 +1,56 @@
+diff -urN a/drivers/net/wireless/ath/ath12k/core.c b/drivers/net/wireless/ath/ath12k/core.c
+--- a/drivers/net/wireless/ath/ath12k/core.c
++++ b/drivers/net/wireless/ath/ath12k/core.c
+@@ -40,6 +40,14 @@
+ MODULE_PARM_DESC(aql, "Airtime queue limits: 0 - off, 1 - on");
+ EXPORT_SYMBOL(ath12k_aql);
+ 
++unsigned int ath12k_rx_int_timer = 128;
++module_param_named(rx_int_timer, ath12k_rx_int_timer, uint, 0444);
++MODULE_PARM_DESC(rx_int_timer, "Interrupt timer of the receive rings in us (default 128; 0 - driver default 500)");
++
++unsigned int ath12k_tx_comp_int_timer;
++module_param_named(tx_comp_int_timer, ath12k_tx_comp_int_timer, uint, 0444);
++MODULE_PARM_DESC(tx_comp_int_timer, "Interrupt timer of the tx completion rings in us (0 - default, 1000)");
++
+ bool ath12k_ftm_mode;
+ module_param_named(ftm_mode, ath12k_ftm_mode, bool, 0444);
+ MODULE_PARM_DESC(ftm_mode, "Boots up in factory test mode");
+diff -urN a/drivers/net/wireless/ath/ath12k/debug.h b/drivers/net/wireless/ath/ath12k/debug.h
+--- a/drivers/net/wireless/ath/ath12k/debug.h
++++ b/drivers/net/wireless/ath/ath12k/debug.h
+@@ -41,6 +41,8 @@
+ extern bool ath12k_ftm_mode;
+ extern unsigned int ath12k_eth_offload;
+ extern unsigned int ath12k_aql;
++extern unsigned int ath12k_rx_int_timer;
++extern unsigned int ath12k_tx_comp_int_timer;
+ 
+ #ifdef CPTCFG_ATH12K_DEBUG
+ __printf(3, 4) void __ath12k_dbg(struct ath12k_base *ab,
+diff -urN a/drivers/net/wireless/ath/ath12k/dp.c b/drivers/net/wireless/ath/ath12k/dp.c
+--- a/drivers/net/wireless/ath/ath12k/dp.c
++++ b/drivers/net/wireless/ath/ath12k/dp.c
+@@ -265,7 +265,9 @@
+ 	case HAL_REO_DST:
+ 		params.intr_batch_cntr_thres_entries =
+ 					HAL_SRNG_INT_BATCH_THRESHOLD_RX;
+-		params.intr_timer_thres_us = HAL_SRNG_INT_TIMER_THRESHOLD_RX;
++		/* A lone frame waits for the whole timer before the interrupt. */
++		params.intr_timer_thres_us = ath12k_rx_int_timer ?
++			ath12k_rx_int_timer : HAL_SRNG_INT_TIMER_THRESHOLD_RX;
+ 		break;
+ 	case HAL_RXDMA_BUF:
+ 	case HAL_RXDMA_MONITOR_BUF:
+@@ -290,8 +292,9 @@
+ 		if (ab->hw_params->hw_ops->dp_srng_is_tx_comp_ring(ring_num)) {
+ 			params.intr_batch_cntr_thres_entries =
+ 					HAL_SRNG_INT_BATCH_THRESHOLD_TX;
+-			params.intr_timer_thres_us =
+-					HAL_SRNG_INT_TIMER_THRESHOLD_TX;
++			params.intr_timer_thres_us = ath12k_tx_comp_int_timer ?
++				ath12k_tx_comp_int_timer :
++				HAL_SRNG_INT_TIMER_THRESHOLD_TX;
+ 			break;
+ 		}
+ 		/* follow through when ring_num != HAL_WBM2SW_REL_ERR_RING_NUM */

@@ -1,0 +1,65 @@
+diff -urN a/drivers/net/wireless/ath/ath12k/core.h b/drivers/net/wireless/ath/ath12k/core.h
+--- a/drivers/net/wireless/ath/ath12k/core.h
++++ b/drivers/net/wireless/ath/ath12k/core.h
+@@ -802,6 +802,8 @@
+ 
+ 	bool regd_updated;
+ 	bool use_6ghz_regd;
++	/* the firmware switched to a regulatory domain the wiphy did not follow */
++	bool regd_out_of_sync;
+ 	bool host_alloc_ml_id;
+ 	struct completion peer_ml_id_done;
+ 
+diff -urN a/drivers/net/wireless/ath/ath12k/reg.c b/drivers/net/wireless/ath/ath12k/reg.c
+--- a/drivers/net/wireless/ath/ath12k/reg.c
++++ b/drivers/net/wireless/ath/ath12k/reg.c
+@@ -33,6 +33,10 @@
+ {
+ 	const struct ieee80211_regdomain *regd;
+ 
++	/* The country in the wiphy regd is not the one the firmware uses. */
++	if (ath12k_hw_to_ah(hw)->regd_out_of_sync)
++		return true;
++
+ 	regd = rcu_dereference_rtnl(hw->wiphy->regd);
+ 	/* This can happen during wiphy registration where the previous
+ 	 * user request is received before we update the regd received
+@@ -371,7 +375,15 @@
+ 		regd = ab->new_regd[pdev_id];
+ 	}
+ 
+-	if (!regd) {
++	/* cfg80211 refuses a regulatory domain without rules, with a warning
++	 * and a stack trace. The firmware sends one when the country it was
++	 * given leaves this radio without channels, as the world domain does
++	 * for 6 GHz.
++	 */
++	if (!regd || !regd->n_reg_rules) {
++		if (regd)
++			ath12k_warn(ab, "regulatory domain %c%c has no rules for pdev %d\n",
++				    regd->alpha2[0], regd->alpha2[1], pdev_id);
+ 		ret = -EINVAL;
+ 		spin_unlock_bh(&ab->base_lock);
+ 		goto err;
+@@ -398,6 +410,8 @@
+ 	if (ret)
+ 		goto err;
+ 
++	ah->regd_out_of_sync = false;
++
+ 	if (ah->state != ATH12K_HW_STATE_ON)
+ 		goto skip;
+ 
+@@ -406,6 +420,12 @@
+ skip:
+ 	return 0;
+ err:
++	/* A run-time update follows a switch the firmware has already made:
++	 * the wiphy regd no longer names the country in use, so the next
++	 * request must reach the firmware even if it repeats that country.
++	 */
++	if (!init)
++		ah->regd_out_of_sync = true;
+ 	ath12k_warn(ab, "failed to perform regd update : %d\n", ret);
+ 	return ret;
+ }

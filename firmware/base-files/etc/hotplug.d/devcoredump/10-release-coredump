@@ -1,0 +1,50 @@
+#!/bin/sh
+
+[ "$ACTION" = "add" ] || exit 0
+[ "$SUBSYSTEM" = "devcoredump" ] || exit 0
+
+case "${DEVPATH##*/}" in
+devcd[0-9]*) ;;
+*) exit 0 ;;
+esac
+[ "$DEVPATH" = "/devices/virtual/devcoredump/${DEVPATH##*/}" ] || exit 0
+
+dev="/sys$DEVPATH"
+[ -L "$dev/data" ] && exit 0
+[ -f "$dev/data" ] && [ -w "$dev/data" ] || exit 0
+
+dir=/root/coredumps
+keep=4
+min_free_kb=262144
+
+src=$(printf '%s' "$(basename "$(readlink -f "$dev/failing_device")")" |
+	tr -c 'A-Za-z0-9._:-' '_')
+[ -n "$src" ] || src=unknown
+
+umask 077
+free_kb=0
+grep -q " /overlay " /proc/mounts &&
+	free_kb=$(df -Pk /overlay 2>/dev/null | awk '$NF == "/overlay" { print $4 }')
+if [ "${free_kb:-0}" -ge "$min_free_kb" ] && mkdir -p -m 700 "$dir" &&
+   chmod 700 "$dir"; then
+	rm -f "$dir"/*.tmp
+	out="$dir/$(date +%Y%m%d-%H%M%S)-${DEVPATH##*/}-$src.gz"
+	if timeout 60 gzip -c "$dev/data" > "$out.tmp" 2>/dev/null &&
+	   mv "$out.tmp" "$out"; then
+		logger -t coredump "saved $src firmware dump to $out"
+		for old in $(ls -1t "$dir"/*.gz 2>/dev/null | tail -n +$((keep + 1))); do
+			rm -f "$old"
+		done
+	else
+		rm -f "$out.tmp"
+		logger -t coredump "could not save $src firmware dump"
+	fi
+else
+	logger -t coredump "not saving $src firmware dump: overlay too small"
+fi
+
+if echo 1 2>/dev/null > "$dev/data"; then
+	logger -t coredump "released $src firmware dump"
+else
+	logger -t coredump "could not release $src firmware dump (already gone?)"
+fi

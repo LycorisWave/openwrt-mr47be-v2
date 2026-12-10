@@ -1,0 +1,11 @@
+#!/bin/sh
+
+mr47be_licensed_power() {
+	[ "$(uci -q get mr47be.power.licensed)" = 1 ] || return 0
+	[ -w /sys/module/firmware_class/parameters/path ] || return 0
+	echo -n /lib/firmware/mr47be-licensed > /sys/module/firmware_class/parameters/path
+	echo "mr47be: licensed transmit power board data selected" > /dev/kmsg
+}
+
+boot_hook_add preinit_main mr47be_licensed_power
+boot_hook_add initramfs mr47be_licensed_power

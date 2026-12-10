@@ -1,0 +1,9 @@
+#!/bin/sh
+[ -f /etc/config/mr47be ] && uci -q get mr47be.power >/dev/null && exit 0
+touch /etc/config/mr47be
+uci -q batch <<UCI
+set mr47be.power=power
+set mr47be.power.licensed=0
+commit mr47be
+UCI
+exit 0

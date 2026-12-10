@@ -1,0 +1,57 @@
+[ "$ACTION" = "add" ] || exit 0
+
+. /lib/functions.sh
+. /lib/functions/system.sh
+
+mr47be_set_macaddr_base() {
+	local section="$1" radio cur
+
+	config_get radio "$section" radio
+	config_get cur "$section" macaddr_base
+	[ -z "$cur" ] || return 0
+
+	case "$radio" in
+	1) uci set "wireless.$section.macaddr_base=$mac5" ;;
+	2) uci set "wireless.$section.macaddr_base=$mac6" ;;
+	*) return 0 ;;
+	esac
+	changed=1
+}
+
+case "$(board_name)" in
+mercusys,mr47be-v2)
+	base=$(get_mac_binary /tmp/tp_data/default-mac 0)
+	[ -n "$base" ] || exit 0
+	phy=${DEVPATH##*/}
+
+	case "$DEVPATH" in
+	*c000000.wifi*)
+		macaddr_add "$base" 2 > /sys${DEVPATH}/macaddress
+
+		mac5=$(macaddr_add "$base" 3)
+		mac6=$(macaddr_setbit_la "$(macaddr_add "$base" 4)")
+		changed=
+		config_load wireless
+		config_foreach mr47be_set_macaddr_base wifi-device
+		[ -n "$changed" ] && uci commit wireless
+		;;
+	*0001:01:00.0*)
+		macaddr_add "$base" 3 > /sys${DEVPATH}/macaddress
+		;;
+	*)
+		exit 0
+		;;
+	esac
+
+	(
+		sleep 1
+		for dev in /sys/class/net/wlan*; do
+			[ "$(cat "$dev/phy80211/name" 2>/dev/null)" = "$phy" ] || continue
+			[ "$(cat "$dev/operstate" 2>/dev/null)" = down ] || continue
+			name=${dev##*/}
+			uci -q show wireless | grep -q "ifname='$name'" && continue
+			iw dev "$name" del 2>/dev/null
+		done
+	) &
+	;;
+esac

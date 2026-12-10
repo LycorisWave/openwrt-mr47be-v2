@@ -1,0 +1,46 @@
+#!/bin/sh
+
+[ "$1" = off ] && {
+	for s in $(uci -q show wireless | sed -n "s/^wireless\.\(mr47be_[^.]*\)=wifi-iface$/\1/p"); do uci delete wireless.$s; done
+	for r in radio0 radio1 radio2; do uci -q get wireless.$r >/dev/null && uci set wireless.$r.disabled=1; done
+	uci commit wireless; wifi reload; echo "Wi-Fi off"; exit 0
+}
+NAME=$1; KEY=$2; CC=${3:-US}
+[ -n "$NAME" ] && [ ${#KEY} -ge 8 ] && [ ${#KEY} -le 63 ] || { sed -n '6,7s/^#   //p' "$0"; exit 1; }
+for r in radio0 radio1 radio2; do uci -q get wireless.$r >/dev/null || { echo "no $r: run 'wifi config' first"; exit 1; }; done
+
+for r in radio0 radio1 radio2; do
+	uci set wireless.$r.country="$CC"
+	uci -q delete wireless.$r.disabled || true
+done
+uci set wireless.radio0.channel=1;  uci set wireless.radio0.htmode=EHT20
+uci set wireless.radio1.channel=36; uci set wireless.radio1.htmode=EHT80
+uci set wireless.radio2.channel=69; uci set wireless.radio2.htmode=EHT320
+
+for s in $(uci -q show wireless | sed -n "s/^wireless\.\(mr47be_[^.]*\)=wifi-iface$/\1/p"); do uci delete wireless.$s; done
+md=$(printf %s "$NAME" | md5sum | cut -c1-4)
+iface() {	# section, ifname
+	uci set wireless.$1=wifi-iface
+	uci set wireless.$1.mode=ap
+	uci set wireless.$1.network=lan
+	uci set wireless.$1.ifname=$2
+	uci set wireless.$1.ssid="$NAME"
+	uci set wireless.$1.encryption=sae
+	uci set wireless.$1.key="$KEY"
+	uci set wireless.$1.ieee80211r=1
+	uci set wireless.$1.mobility_domain=$md
+	uci set wireless.$1.ft_over_ds=0
+	uci set wireless.$1.ieee80211k=1
+	uci set wireless.$1.bss_transition=1
+	uci set wireless.$1.mbo=1
+}
+iface mr47be_2g phy0.0-ap0; uci set wireless.mr47be_2g.device=radio0
+iface mr47be_5g phy0.1-ap0; uci set wireless.mr47be_5g.device=radio1
+iface mr47be_6g phy0.2-ap0; uci set wireless.mr47be_6g.device=radio2
+iface mr47be_mld ap-mld0
+uci set wireless.mr47be_mld.mlo=1
+uci add_list wireless.mr47be_mld.device=radio1
+uci add_list wireless.mr47be_mld.device=radio2
+uci commit wireless
+wifi reload
+echo "Wi-Fi '$NAME' on 2.4/5/6 GHz + Wi-Fi 7 multi-link (5 GHz waits up to a minute only if you choose a DFS channel)"

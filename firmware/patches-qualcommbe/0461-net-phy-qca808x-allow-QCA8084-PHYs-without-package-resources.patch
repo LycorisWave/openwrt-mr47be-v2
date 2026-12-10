@@ -1,0 +1,45 @@
+--- a/drivers/net/phy/qcom/qca808x.c
++++ b/drivers/net/phy/qcom/qca808x.c
+@@ -1164,6 +1164,29 @@
+ 					    shared_priv->mdiodev[0]);
+ }
+ 
++/* The QCA8084 support here covers both personalities of this chip. In PHY mode
++ * the four PHYs face the SoC over 10G-QXGMII and are described inside a
++ * "qcom,qca8084-package" node, which owns the package level clock and reset.
++ * In switch mode - the same silicon, then called QCA8386 - the package is
++ * brought up by the switch driver or by the bootloader, and the PHYs are plain
++ * PHYs on the SoC MDIO bus with no package node to join.
++ */
++static bool qca8084_has_phy_package(struct phy_device *phydev)
++{
++	struct device_node *np = phydev->mdio.dev.of_node;
++	struct device_node *parent;
++	bool ret;
++
++	if (!np)
++		return false;
++
++	parent = of_get_parent(np);
++	ret = of_device_is_compatible(parent, "qcom,qca8084-package");
++	of_node_put(parent);
++
++	return ret;
++}
++
+ static int qca8084_probe(struct phy_device *phydev)
+ {
+ 	struct qca808x_shared_priv *shared_priv;
+@@ -1172,6 +1195,12 @@
+ 	struct clk *clk;
+ 	int ret;
+ 
++	/* Switch mode: nothing at package level belongs to us here, but the
++	 * per-PHY setup still applies.
++	 */
++	if (!qca8084_has_phy_package(phydev))
++		return qca808x_probe(phydev);
++
+ 	ret = devm_of_phy_package_join(dev, phydev, sizeof(*shared_priv));
+ 	if (ret)
+ 		return ret;

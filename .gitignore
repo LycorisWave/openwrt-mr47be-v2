@@ -1,0 +1,9 @@
+__pycache__/
+*.py[cod]
+installer/logs/
+installer/backups/
+installer/dist/
+installer/terminal-settings.json
+installer/*.bin
+installer/*.ubi
+installer/*.itb
