@@ -1,0 +1,20 @@
+--- a/drivers/net/wireless/ath/ath12k/mac.c
++++ b/drivers/net/wireless/ath/ath12k/mac.c
+@@ -14709,7 +14709,7 @@
+ 	comb[0].n_limits = n_limits;
+ 	comb[0].max_interfaces = max_interfaces;
+ 	comb[0].beacon_int_infra_match = true;
+-	comb[0].beacon_int_min_gcd = 100;
++	comb[0].beacon_int_min_gcd = 25;
+ 
+ 	comb[0].num_different_channels = 1;
+ 	comb[0].radar_detect_widths = BIT(NL80211_CHAN_WIDTH_20_NOHT) |
+@@ -14765,7 +14765,7 @@
+ 	comb->limits = limits;
+ 	comb->n_limits = n_limits;
+ 	comb->beacon_int_infra_match = true;
+-	comb->beacon_int_min_gcd = 100;
++	comb->beacon_int_min_gcd = 25;
+ 
+ 	return 0;
+ }

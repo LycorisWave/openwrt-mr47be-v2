@@ -437,6 +437,10 @@ class InstallerApp:
 
                 self.flow_stock_webui()
 
+            elif mode == "openwrt_upgrade":
+
+                self.flow_openwrt_upgrade()
+
             elif mode == "openwrt_ssh":
 
                 self.flow_openwrt_ssh()
@@ -502,6 +506,8 @@ class InstallerApp:
         options = [
 
             ("stock_web", self.t("Mercusys Stock WebUI", "Стоковая панель Mercusys"), self.t("HTTP API · no UART", "HTTP API · без UART")),
+
+            ("openwrt_upgrade", self.t("Upgrade OpenWrt", "Обновить OpenWrt (Upgrade)"), self.t("Keep all configs · SSH", "Сохранить конфиги · SSH")),
 
             ("openwrt_ssh", self.t("OpenWrt SSH", "OpenWrt (SSH)"), self.t("LAN · no UART", "LAN · без UART")),
 
@@ -923,11 +929,11 @@ class InstallerApp:
         return p
 
 
-    def flow_openwrt_ssh(self):
+    def _prompt_ssh_credentials(self, title):
 
         router_ip = self.ui.ask_text(
 
-            "OpenWrt (SSH)",
+            title,
 
             self.t("IP address", "IP-адрес"),
 
@@ -937,14 +943,14 @@ class InstallerApp:
 
         if not router_ip:
 
-            return
+            return None
 
         self._save_pref("router_ip", router_ip)
 
 
         username = self.ui.ask_text(
 
-            "OpenWrt (SSH)",
+            title,
 
             self.t("Username", "Логин"),
 
@@ -954,14 +960,14 @@ class InstallerApp:
 
         if not username:
 
-            return
+            return None
 
         self._save_pref("ssh_user", username)
 
 
         password = self.ui.ask_password(
 
-            "OpenWrt (SSH)",
+            title,
 
             self.t("Password", "Пароль"),
 
@@ -973,7 +979,84 @@ class InstallerApp:
 
         if password is None:
 
+            return None
+
+        return router_ip, username, password
+
+
+    def flow_openwrt_upgrade(self):
+
+        creds = self._prompt_ssh_credentials(self.t("Upgrade OpenWrt", "Обновить OpenWrt (Upgrade)"))
+
+        if not creds:
+
             return
+
+        router_ip, username, password = creds
+
+
+        def connect_and_inspect():
+
+            self.trace.activity("ssh-connect", limit=25)
+
+            sess = ssh_lan.LanSshSession(router_ip, username=username, password=password, trace=self.trace)
+
+            router = UnifiedRouter("SSH", router_ip, lan_session=sess, trace=self.trace)
+
+            try:
+
+                router.refresh()
+
+            except Exception:
+
+                sess.close()
+
+                raise
+
+            return router
+
+
+        ok, router = self.ui.run_task(
+
+            self.t("Connecting", "Подключение"),
+
+            connect_and_inspect,
+
+            info_lines=[f"  {username}@{router_ip}"],
+
+            cancellable=True,
+
+            phase_labels=self._labels(),
+
+        )
+
+        if not ok:
+
+            if not isinstance(router, CancelledError):
+
+                self.ui.pause(self.t("SSH Error", "Ошибка SSH"), [str(router)], kind="error")
+
+            return
+
+
+        try:
+
+            self._action_upgrade_openwrt(router)
+
+        finally:
+
+            router.lan_session.close()
+
+
+    def flow_openwrt_ssh(self):
+
+        creds = self._prompt_ssh_credentials("OpenWrt (SSH)")
+
+        if not creds:
+
+            return
+
+        router_ip, username, password = creds
 
         self._connect_lan_ssh_and_manage(router_ip, username, password, prompt_backup=False)
 
@@ -1651,7 +1734,13 @@ class InstallerApp:
             )
 
 
-            options = [
+            options = []
+
+            if router.is_lan and running is not None:
+
+                options.append(("upgrade", self.t("Upgrade OpenWrt (keep configs)", "Обновить OpenWrt (сохранить конфиги)"), "sysupgrade · " + self._openwrt_label()))
+
+            options.extend([
 
                 ("install_0", self.t("Install into Slot A", "Установить в слот A"), "mtd12 · 52.75 MB"),
 
@@ -1665,7 +1754,7 @@ class InstallerApp:
 
                 ("reboot", self.tr("reboot_slot", label=active_label), ""),
 
-            ]
+            ])
 
 
             action = self.ui.menu(
@@ -1703,6 +1792,12 @@ class InstallerApp:
             elif action == "switch_active":
 
                 self._action_switch_active(router, other)
+
+            elif action == "upgrade":
+
+                if self._action_upgrade_openwrt(router):
+
+                    return
 
             elif action == "install_0":
 
@@ -1793,6 +1888,159 @@ class InstallerApp:
             return
 
         self.ui.pause(self.t("Active Slot Updated", "Активный слот изменён"), [f"tp_boot_idx = {target_slot} ({self.t('Slot', 'Слот')} {label})"], kind="ok")
+
+
+    def _action_upgrade_openwrt(self, router):
+
+        running = router.info.get("running")
+
+        if not router.is_lan or running is None:
+
+            self.ui.pause(
+
+                self.t("Upgrade OpenWrt", "Обновить OpenWrt (Upgrade)"),
+
+                [self.t("Router must be booted from a NAND OpenWrt slot (not RAM initramfs).", "Роутер должен быть запущен из NAND-слота OpenWrt (не из ОЗУ initramfs).")],
+
+                kind="warn",
+
+            )
+
+            return False
+
+
+        label, mtd_dev, part_name, _ = engine.SLOTS[running]
+
+        cur_ver = router.info.get("versions", {}).get(running, "")
+
+        src_choice = self.ui.menu(
+
+            self.t("Upgrade OpenWrt (keep configs)", "Обновить OpenWrt (сохранить конфиги)"),
+
+            [
+
+                ("openwrt", self._openwrt_label(), engine.UPGRADE),
+
+                ("custom", self.t("Custom File", "Свой файл"), "sysupgrade .bin"),
+
+            ],
+
+            header_lines=[
+
+                f"  {self.t('Slot', 'Слот')} {label} ({mtd_dev}): {cur_ver or 'OpenWrt'}",
+
+                "  " + self.ui.badge_ok(self.t("Configs: preserve (/etc/config, /etc/sysupgrade.conf)", "Конфиги: сохранить (/etc/config, /etc/sysupgrade.conf)")),
+
+            ],
+
+            back_label=self.t("Back", "Назад"),
+
+        )
+
+        if src_choice is None:
+
+            return False
+
+
+        if src_choice == "openwrt":
+
+            path = engine.ROOT / engine.UPGRADE
+
+            if not path.is_file():
+
+                self.ui.pause(self.t("Missing File", "Файл не найден"), [str(path)], kind="error")
+
+                return False
+
+        else:
+
+            raw = self.ui.ask_text(self.t("Custom File", "Свой файл"), self.t("Path (.bin)", "Путь (.bin)"))
+
+            if not raw:
+
+                return False
+
+            path = Path(raw.strip().strip('"'))
+
+            if not path.is_file():
+
+                self.ui.pause(self.t("Not Found", "Файл не найден"), [str(path)], kind="error")
+
+                return False
+
+
+        ok, image = self.ui.run_task(
+
+            self.t("Verifying OpenWrt", "Проверка OpenWrt"),
+
+            lambda: deployment.openwrt_image(path),
+
+            cancellable=True,
+
+            phase_labels=self._labels(),
+
+        )
+
+        if not ok:
+
+            if not isinstance(image, CancelledError):
+
+                self.ui.pause(self.t("Invalid Image", "Ошибка образа"), [str(image)], kind="error")
+
+            return False
+
+
+        lines = [
+
+            f"  {self.t('Slot', 'Слот')}:    {label} ({mtd_dev}, {part_name})",
+
+            f"  {self.t('File', 'Файл')}:    {image.path.name} ({tui.format_bytes(image.size)})",
+
+            "  " + self.ui.badge_ok(self.t("Configs: preserve (/etc/config, /etc/sysupgrade.conf)", "Конфиги: сохранить (/etc/config, /etc/sysupgrade.conf)")),
+
+        ]
+
+        if not self.ui.confirm(self.t("Confirm Upgrade", "Подтверждение обновления"), lines, danger=True, default_no=False):
+
+            return False
+
+
+        ok, err = self.ui.run_task(
+
+            self.tr("upgrading_slot", label=label),
+
+            lambda: router.lan_session.flash_openwrt_running(image.path, running, preserve_config=True),
+
+            cancellable=False,
+
+            phase_labels=self._labels(),
+
+        )
+
+        if not ok:
+
+            self.ui.pause(self.t("Sysupgrade Error", "Ошибка sysupgrade"), [str(err)], kind="error")
+
+            return False
+
+
+        self.ui.pause(
+
+            self.t("Sysupgrade Started", "Обновление запущено"),
+
+            [
+
+                self.t("OpenWrt is upgrading with all configs preserved.", "OpenWrt обновляется с сохранением всех настроек."),
+
+                self.t("Router will reboot automatically (~60s).", "Роутер перезагрузится автоматически (~60 с)."),
+
+            ],
+
+            kind="ok",
+
+        )
+
+        return True
 
 
     def _action_install_slot(self, router, slot_id):

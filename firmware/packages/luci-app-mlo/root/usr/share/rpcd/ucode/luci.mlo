@@ -1,0 +1,201 @@
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+//
+// rpcd backend of luci-app-mlo: collects Wi-Fi 7 Multi-Link Operation (MLO)
+// capabilities and state from nl80211, netifd and uci. It only reads data;
+// configuration changes go through the regular LuCI uci/apply path.
+
+'use strict';
+
+import { access, lsdir, readfile, realpath } from 'fs';
+import { cursor } from 'uci';
+import { connect } from 'ubus';
+import {
+	build_capabilities, build_status, build_station, radio_map, mld_sections, to_array
+} from 'luci.mlo';
+
+const IFNAME_RE = /^[A-Za-z0-9_.@-]{1,15}$/;
+const IFACE_SCHEMA = '/usr/share/schema/wireless.wifi-iface.json';
+
+// The nl80211 module is loaded on demand so that a missing
+// ucode-mod-nl80211 yields a "not supported" answer instead of the
+// whole ubus object failing to register.
+let nl80211_mod;
+
+function nl() {
+	if (nl80211_mod == null) {
+		try {
+			nl80211_mod = require('nl80211');
+		}
+		catch (e) {
+			nl80211_mod = false;
+		}
+	}
+
+	return nl80211_mod || null;
+}
+
+function nl_request(cmd, flags, payload) {
+	const n = nl();
+	const id = n?.const?.[cmd];
+
+	if (id == null)
+		return null;
+
+	return n.request(id, flags ? n.const[flags] : 0, payload);
+}
+
+function wireless_config() {
+	const ctx = cursor();
+
+	ctx.load('wireless');
+
+	return ctx.get_all('wireless') ?? {};
+}
+
+function sysfs_phys() {
+	const rv = {};
+
+	for (let phy in lsdir('/sys/class/ieee80211') ?? []) {
+		const base = `/sys/class/ieee80211/${phy}`;
+		const idx = trim(readfile(`${base}/index`) ?? '');
+
+		rv[phy] = {
+			index: length(idx) ? int(idx) : null,
+			device: realpath(`${base}/device`),
+			macaddress: trim(readfile(`${base}/macaddress`) ?? '')
+		};
+	}
+
+	return rv;
+}
+
+function wiphy_dump() {
+	const rv = nl_request('NL80211_CMD_GET_WIPHY', 'NLM_F_DUMP', { split_wiphy_dump: true });
+
+	if (type(rv) == 'array')
+		return filter(rv, (w) => type(w) == 'object');
+
+	return (type(rv) == 'object') ? [ rv ] : [];
+}
+
+// Whether the installed wifi-scripts know the 'mlo' wifi-iface option;
+// null when the (ucode based) schema is not available at all.
+function backend_mlo() {
+	if (!access(IFACE_SCHEMA))
+		return null;
+
+	const schema = json(readfile(IFACE_SCHEMA) ?? 'null');
+	const props = schema?.properties ?? schema;
+
+	return (type(props) == 'object') ? exists(props, 'mlo') : null;
+}
+
+function station_dump(ifname) {
+	const rv = nl_request('NL80211_CMD_GET_STATION', 'NLM_F_DUMP', { dev: ifname });
+
+	return (type(rv) == 'array') ? filter(rv, (s) => type(s) == 'object') : [];
+}
+
+const methods = {
+	getCapabilities: {
+		call: function() {
+			const features = {
+				nl80211: nl() != null,
+				backend_mlo: backend_mlo()
+			};
+
+			if (!features.nl80211)
+				return { supported: false, reason: 'no_nl80211', features, phys: [], unmatched: [] };
+
+			const wiphys = wiphy_dump();
+			const regs = {};
+
+			for (let w in wiphys) {
+				const reg = nl_request('NL80211_CMD_GET_REG', null, { wiphy: w.wiphy });
+
+				if (type(reg) == 'object')
+					regs[`${w.wiphy}`] = reg;
+			}
+
+			const rv = build_capabilities({
+				wiphys,
+				regs,
+				sysfs: sysfs_phys(),
+				uci: wireless_config()
+			});
+
+			rv.features = features;
+
+			if (rv.supported && features.backend_mlo === false) {
+				rv.supported = false;
+				rv.reason = 'no_backend_mlo';
+			}
+
+			return rv;
+		}
+	},
+
+	getStatus: {
+		call: function() {
+			const uci = wireless_config();
+			const ubus = connect();
+			const wstatus = ubus?.call('network.wireless', 'status') ?? {};
+			const radios = radio_map(uci, sysfs_phys());
+			const ifaces = {}, stations = {}, hostapd = {};
+			let need_dfs = false;
+
+			for (let radio, rs in wstatus) {
+				for (let ifc in rs?.interfaces ?? []) {
+					const ifname = ifc?.ifname;
+
+					if (!ifc?.config?.mlo || !ifname || exists(ifaces, ifname) || !match(ifname, IFNAME_RE))
+						continue;
+
+					ifaces[ifname] = nl_request('NL80211_CMD_GET_INTERFACE', null, { dev: ifname });
+					stations[ifname] = ifaces[ifname] ? length(station_dump(ifname)) : null;
+					hostapd[ifname] = length(ubus?.list(`hostapd.${ifname}`) ?? []) > 0;
+				}
+			}
+
+			// The per-channel DFS state is only needed to explain links
+			// that are configured but not (yet) part of the running MLD.
+			for (let s in mld_sections(uci)) {
+				for (let dev in to_array(s.device)) {
+					const r = radios[dev];
+					const running = filter(values(ifaces), (i) =>
+						length(filter(i?.mlo_links ?? [], (l) => r?.radio != null && l?.link_id == r.radio)));
+
+					if (uci[dev]?.band == '5g' && !length(running))
+						need_dfs = true;
+				}
+			}
+
+			const wiphys = {};
+
+			if (need_dfs)
+				for (let w in wiphy_dump())
+					wiphys[`${w.wiphy}`] = w;
+
+			return {
+				interfaces: build_status({ uci, wstatus, ifaces, stations, hostapd, wiphys, radios })
+			};
+		}
+	},
+
+	getStations: {
+		args: { ifname: 'ap-mld0' },
+		call: function(req) {
+			const ifname = req.args?.ifname;
+
+			if (type(ifname) != 'string' || !match(ifname, IFNAME_RE))
+				return { error: 'Invalid interface name' };
+
+			if (!nl())
+				return { error: 'nl80211 support not available' };
+
+			return { stations: map(station_dump(ifname), build_station) };
+		}
+	}
+};
+
+return { 'luci.mlo': methods };

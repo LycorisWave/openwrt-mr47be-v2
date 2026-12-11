@@ -36,7 +36,7 @@
  				    struct hal_srng *srng)
 --- a/drivers/net/wireless/ath/ath12k/dp_rx.c
 +++ b/drivers/net/wireless/ath/ath12k/dp_rx.c
-@@ -371,6 +371,117 @@
+@@ -371,6 +371,120 @@
  	}
  }
  
@@ -128,7 +128,10 @@
 +
 +	elem = kzalloc_obj(*elem, GFP_ATOMIC);
 +	if (!elem) {
-+		ath12k_dp_rx_tid_cleanup(ab, qbuf);
++		if (!hold)
++			ath12k_dp_rx_tid_cleanup(ab, qbuf);
++		else
++			qbuf->vaddr = NULL;
 +		return;
 +	}
 +
@@ -190,7 +193,7 @@
  }
  
 +/* A single FLUSH_CACHE with FLUSH_QUEUE_1K_DESC does not flush the whole
-+ * 1K-window queue on IPQ5332 with WLAN.WBE.1.1: an extension descriptor
++ * 1K-window queue on IPQ5332 with WLAN.WBE.1.1: an extension descripto
 + * stayed in the REO cache and was written back after the queue memory had
 + * been freed. Flush every 128-byte descriptor, as before that flag was used;
 + * reo_flush_1k=1 brings the single command back for comparison.

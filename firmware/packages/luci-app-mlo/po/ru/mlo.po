@@ -1,0 +1,636 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: LuCI: mlo\n"
+"PO-Revision-Date: 2026-09-27 18:00+0300\n"
+"Last-Translator: luci-app-mlo contributors\n"
+"Language-Team: Russian\n"
+"Language: ru\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=3; plural=(n%10==1 && n%100!=11 ? 0 : n%10>=2 && "
+"n%10<=4 && (n%100<10 || n%100>=20) ? 1 : 2);\n"
+
+#: applications/luci-app-mlo/htdocs/luci-static/resources/view/mlo/overview.js:469
+msgid "%d pending changes"
+msgstr "Несохранённых изменений: %d"
+
+#: applications/luci-app-mlo/htdocs/luci-static/resources/view/mlo/overview.js:721
+msgid "%s link (%s)"
+msgstr "Линк %s (%s)"
+
+#: applications/luci-app-mlo/htdocs/luci-static/resources/view/mlo/overview.js:354
+msgid "-- Please choose --"
+msgstr "-- Выберите --"
+
+#: applications/luci-app-mlo/htdocs/luci-static/resources/view/mlo/overview.js:664
+#: applications/luci-app-mlo/htdocs/luci-static/resources/view/mlo/overview.js:670
+msgid "802.11r Fast Transition"
+msgstr "Быстрый роуминг 802.11r"
+
+#: applications/luci-app-mlo/htdocs/luci-static/resources/view/mlo/overview.js:79
+msgid "802.11r Fast Transition is not supported with MLO"
+msgstr "Быстрый роуминг 802.11r не поддерживается вместе с MLO"
+
+#: applications/luci-app-mlo/htdocs/luci-static/resources/view/mlo/overview.js:528
+msgid "<abbr title=\"Extended Service Set Identifier\">ESSID</abbr>"
+msgstr "<abbr title=\"Extended Service Set Identifier\">ESSID</abbr>"
+
+#: applications/luci-app-mlo/htdocs/luci-static/resources/view/mlo/overview.js:928
+msgid "Add MLO network"
+msgstr "Добавить сеть MLO"
+
+#: applications/luci-app-mlo/htdocs/luci-static/resources/view/mlo/overview.js:519
+msgid "Advanced Settings"
+msgstr "Дополнительные настройки"
+
+#: applications/luci-app-mlo/htdocs/luci-static/resources/view/mlo/overview.js:660
+msgid ""
+"Advertise the GCMP-256 cipher. Required by the Wi-Fi 7 certification, but "
+"many clients work with MLO on CCMP-128 and some fail to connect when "
+"GCMP-256 is offered. On by default only in Compatibility Mode."
+msgstr "Объявлять шифр GCMP-256. Требуется сертификацией Wi-Fi 7, но многие клиенты работают с MLO и на CCMP-128, а некоторые не могут подключиться, если предложен GCMP-256. По умолчанию включено только в режиме совместимости."
+
+#: applications/luci-app-mlo/htdocs/luci-static/resources/view/mlo/overview.js:656
+msgid ""
+"Advertise the SAE-EXT-KEY AKM. Required by the Wi-Fi 7 certification, but "
+"some clients fail to connect when it is offered. On by default only in "
+"Compatibility Mode, where legacy clients do not see it."
+msgstr "Объявлять AKM SAE-EXT-KEY. Требуется сертификацией Wi-Fi 7, но некоторые клиенты не могут подключиться, если он предложен. По умолчанию включено только в режиме совместимости, где старые клиенты его не видят."
+
+#: applications/luci-app-mlo/htdocs/luci-static/resources/view/mlo/overview.js:76
+msgid "All links must be radios of the same wiphy"
+msgstr "Все линки должны быть радио одного wiphy"
+
+#: applications/luci-app-mlo/htdocs/luci-static/resources/view/mlo/overview.js:924
+msgid ""
+"Applying changes briefly interrupts Wi-Fi on the affected radios. Links on "
+"DFS channels (5 GHz, 160 MHz always includes some) start only after a radar "
+"check of about 60 seconds."
+msgstr "Применение изменений ненадолго прерывает Wi-Fi на затронутых радио. Линки на DFS-каналах (5 ГГц; ширина 160 МГц всегда их задевает) запускаются только после проверки на радар длительностью около 60 секунд."
+
+#: applications/luci-app-mlo/htdocs/luci-static/resources/view/mlo/overview.js:1041
+msgid "Associated MLO clients"
+msgstr "Подключённые клиенты MLO"
+
+#: applications/luci-app-mlo/htdocs/luci-static/resources/view/mlo/overview.js:684
+msgid "BSSID of the %s link. Either set it for every link or for none."
+msgstr "BSSID линка %s. Задайте его либо для всех линков, либо ни для одного."
+
+#: applications/luci-app-mlo/htdocs/luci-static/resources/view/mlo/overview.js:64
+msgid "Band not supported by the hardware"
+msgstr "Диапазон не поддерживается оборудованием"
+
+#: applications/luci-app-mlo/htdocs/luci-static/resources/view/mlo/overview.js:774
+msgid "Channel"
+msgstr "Канал"
+
+#: applications/luci-app-mlo/htdocs/luci-static/resources/view/mlo/overview.js:730
+msgid "Channel width"
+msgstr "Ширина канала"
+
+#: applications/luci-app-mlo/htdocs/luci-static/resources/view/mlo/overview.js:993
+msgid "Clients"
+msgstr "Клиенты"
+
+#: applications/luci-app-mlo/htdocs/luci-static/resources/view/mlo/overview.js:1011
+msgid "Collecting data..."
+msgstr "Сбор данных..."
+
+#: applications/luci-app-mlo/htdocs/luci-static/resources/view/mlo/overview.js:1005
+msgid "Connected"
+msgstr "Подключён"
+
+#: applications/luci-app-mlo/htdocs/luci-static/resources/view/mlo/overview.js:407
+msgid ""
+"Country %s was set on all radios. Press \"Save & Apply\" to activate it."
+msgstr "Страна %s задана для всех радио. Нажмите «Сохранить и применить», чтобы она вступила в силу."
+
+#: applications/luci-app-mlo/htdocs/luci-static/resources/view/mlo/overview.js:74
+msgid "DFS channel: the link starts after a radar check (CAC) of about 60 s"
+msgstr "DFS-канал: линк запустится после проверки на радар (CAC) около 60 с"
+
+#: applications/luci-app-mlo/htdocs/luci-static/resources/view/mlo/overview.js:964
+msgid "Delete this network"
+msgstr "Удалить эту сеть"
+
+#: applications/luci-app-mlo/htdocs/luci-static/resources/view/mlo/overview.js:956
+msgid "Disable"
+msgstr "Выключить"
+
+#: applications/luci-app-mlo/htdocs/luci-static/resources/view/mlo/overview.js:953
+msgid "Disable this network"
+msgstr "Выключить эту сеть"
+
+#: applications/luci-app-mlo/htdocs/luci-static/resources/view/mlo/overview.js:860
+msgid "Disconnect"
+msgstr "Отключить"
+
+#: applications/luci-app-mlo/htdocs/luci-static/resources/view/mlo/overview.js:517
+msgid ""
+"Each link is one radio of the access point. Wi-Fi 7 clients use all links at "
+"once; older clients connect to one of them like to a regular access point."
+msgstr "Каждый линк — это одно радио точки доступа. Клиенты Wi-Fi 7 используют все линки одновременно; старые клиенты подключаются к одному из них как к обычной точке доступа."
+
+#: applications/luci-app-mlo/htdocs/luci-static/resources/view/mlo/overview.js:961
+msgid "Edit"
+msgstr "Изменить"
+
+#: applications/luci-app-mlo/htdocs/luci-static/resources/view/mlo/overview.js:959
+msgid "Edit this network"
+msgstr "Изменить эту сеть"
+
+#: applications/luci-app-mlo/htdocs/luci-static/resources/view/mlo/overview.js:523
+#: applications/luci-app-mlo/htdocs/luci-static/resources/view/mlo/overview.js:956
+msgid "Enable"
+msgstr "Включить"
+
+#: applications/luci-app-mlo/htdocs/luci-static/resources/view/mlo/overview.js:953
+msgid "Enable this network"
+msgstr "Включить эту сеть"
+
+#: applications/luci-app-mlo/htdocs/luci-static/resources/view/mlo/overview.js:631
+msgid "Encryption"
+msgstr "Шифрование"
+
+#: applications/luci-app-mlo/htdocs/luci-static/resources/view/mlo/overview.js:289
+msgid ""
+"Fewer than two radios can currently be used for MLO. The reasons are listed "
+"per radio in the network editor."
+msgstr "Сейчас для MLO пригодно меньше двух радио. Причины по каждому радио указаны в редакторе сети."
+
+#: applications/luci-app-mlo/htdocs/luci-static/resources/view/mlo/overview.js:659
+msgid "GCMP-256 pairwise cipher"
+msgstr "Парный шифр GCMP-256"
+
+#: applications/luci-app-mlo/htdocs/luci-static/resources/view/mlo/overview.js:516
+msgid "General Setup"
+msgstr "Основные настройки"
+
+#: applications/luci-app-mlo/root/usr/share/rpcd/acl.d/luci-app-mlo.json:3
+msgid "Grant access to Wi-Fi 7 Multi-Link Operation (MLO) configuration"
+msgstr "Предоставить доступ к настройке Wi-Fi 7 Multi-Link Operation (MLO)"
+
+#: applications/luci-app-mlo/htdocs/luci-static/resources/view/mlo/overview.js:533
+msgid "Hide <abbr title=\"Extended Service Set Identifier\">ESSID</abbr>"
+msgstr "Скрыть <abbr title=\"Extended Service Set Identifier\">ESSID</abbr>"
+
+#: applications/luci-app-mlo/htdocs/luci-static/resources/view/mlo/overview.js:1002
+msgid "Host"
+msgstr "Хост"
+
+#: applications/luci-app-mlo/htdocs/luci-static/resources/view/mlo/overview.js:803
+msgid "In dBm. The driver may reduce it to meet regulatory limits."
+msgstr "В дБм. Драйвер может снизить мощность до допустимой в регионе."
+
+#: applications/luci-app-mlo/htdocs/luci-static/resources/view/mlo/overview.js:971
+msgid "Interface"
+msgstr "Интерфейс"
+
+#: applications/luci-app-mlo/htdocs/luci-static/resources/view/mlo/overview.js:706
+msgid "Interface name"
+msgstr "Имя интерфейса"
+
+#: applications/luci-app-mlo/htdocs/luci-static/resources/view/mlo/overview.js:81
+msgid "Invalid link MAC address"
+msgstr "Неверный MAC-адрес линка"
+
+#: applications/luci-app-mlo/htdocs/luci-static/resources/view/mlo/overview.js:80
+msgid "Invalid unicast MAC address"
+msgstr "Неверный unicast MAC-адрес"
+
+#: applications/luci-app-mlo/htdocs/luci-static/resources/view/mlo/overview.js:543
+msgid "Isolate Clients"
+msgstr "Изолировать клиентов"
+
+#: applications/luci-app-mlo/htdocs/luci-static/resources/view/mlo/overview.js:650
+msgid "Key"
+msgstr "Ключ"
+
+#: applications/luci-app-mlo/htdocs/luci-static/resources/view/mlo/overview.js:683
+msgid "Link MAC address (%s)"
+msgstr "MAC-адрес линка (%s)"
+
+#: applications/luci-app-mlo/htdocs/luci-static/resources/view/mlo/overview.js:517
+#: applications/luci-app-mlo/htdocs/luci-static/resources/view/mlo/overview.js:548
+#: applications/luci-app-mlo/htdocs/luci-static/resources/view/mlo/overview.js:978
+#: applications/luci-app-mlo/htdocs/luci-static/resources/view/mlo/overview.js:1006
+msgid "Links"
+msgstr "Линки"
+
+#: applications/luci-app-mlo/htdocs/luci-static/resources/view/mlo/overview.js:676
+msgid "MLD MAC address"
+msgstr "MAC-адрес MLD"
+
+#: applications/luci-app-mlo/htdocs/luci-static/resources/view/mlo/overview.js:1001
+msgid "MLD address"
+msgstr "Адрес MLD"
+
+#: applications/luci-app-mlo/htdocs/luci-static/resources/view/mlo/overview.js:931
+msgid "MLO network"
+msgstr "Сеть MLO"
+
+#: applications/luci-app-mlo/htdocs/luci-static/resources/view/mlo/overview.js:923
+msgid "MLO networks"
+msgstr "Сети MLO"
+
+#: applications/luci-app-mlo/htdocs/luci-static/resources/view/mlo/overview.js:77
+msgid "MLO requires WPA3 (SAE)"
+msgstr "Для MLO нужен WPA3 (SAE)"
+
+#: applications/luci-app-mlo/htdocs/luci-static/resources/view/mlo/overview.js:802
+msgid "Maximum transmit power"
+msgstr "Максимальная мощность передачи"
+
+#: applications/luci-app-mlo/root/usr/share/luci/menu.d/luci-app-mlo.json:3
+msgid "Multi-Link (MLO)"
+msgstr "Multi-Link (MLO)"
+
+#: applications/luci-app-mlo/htdocs/luci-static/resources/view/mlo/overview.js:918
+msgid "Multi-Link Operation (MLO)"
+msgstr "Multi-Link Operation (MLO)"
+
+#: applications/luci-app-mlo/htdocs/luci-static/resources/view/mlo/overview.js:941
+msgid "Multi-Link Operation is not available on this device"
+msgstr "Multi-Link Operation недоступен на этом устройстве"
+
+#: applications/luci-app-mlo/htdocs/luci-static/resources/view/mlo/overview.js:707
+msgid ""
+"Name of the MLD network interface. Leave empty for the automatic name ap-"
+"mldN."
+msgstr "Имя сетевого интерфейса MLD. Оставьте пустым для автоматического имени ap-mldN."
+
+#: applications/luci-app-mlo/htdocs/luci-static/resources/view/mlo/overview.js:536
+#: applications/luci-app-mlo/htdocs/luci-static/resources/view/mlo/overview.js:989
+#: applications/luci-app-mlo/htdocs/luci-static/resources/view/mlo/overview.js:1000
+msgid "Network"
+msgstr "Сеть"
+
+#: applications/luci-app-mlo/htdocs/luci-static/resources/view/mlo/overview.js:68
+msgid ""
+"No channel on this band permits an access point in the current regulatory "
+"domain"
+msgstr "Ни один канал этого диапазона не разрешает точку доступа в текущем регионе"
+
+#: applications/luci-app-mlo/htdocs/luci-static/resources/view/mlo/overview.js:67
+msgid "No channels on this band in the current regulatory domain"
+msgstr "В текущем регионе нет каналов этого диапазона"
+
+#: applications/luci-app-mlo/htdocs/luci-static/resources/view/mlo/overview.js:864
+msgid "No clients connected"
+msgstr "Нет подключённых клиентов"
+
+#: applications/luci-app-mlo/htdocs/luci-static/resources/view/mlo/overview.js:342
+msgid ""
+"No country code is set. Select the country the device is operated in; it "
+"must be the same on all radios of %s."
+msgstr "Код страны не задан. Выберите страну, в которой работает устройство; она должна совпадать на всех радио %s."
+
+#: applications/luci-app-mlo/htdocs/luci-static/resources/view/mlo/overview.js:293
+msgid ""
+"No multi-radio Wi-Fi 7 hardware found. MLO needs one wiphy with several Wi-"
+"Fi 7 radios, as provided by e.g. Qualcomm ath12k or MediaTek mt7996 based "
+"devices."
+msgstr "Не найдено оборудование Wi-Fi 7 с несколькими радио. Для MLO нужен один wiphy с несколькими радио Wi-Fi 7, как у устройств на Qualcomm ath12k или MediaTek mt7996."
+
+#: applications/luci-app-mlo/htdocs/luci-static/resources/view/mlo/overview.js:671
+msgid ""
+"Not available for MLO networks: hostapd does not support Fast Transition for "
+"multi-link devices yet."
+msgstr "Недоступно для сетей MLO: hostapd пока не поддерживает Fast Transition для многоканальных (multi-link) устройств."
+
+#: applications/luci-app-mlo/htdocs/luci-static/resources/view/mlo/overview.js:529
+msgid "One network name for all links."
+msgstr "Одно имя сети для всех линков."
+
+#: applications/luci-app-mlo/htdocs/luci-static/resources/view/mlo/overview.js:544
+msgid "Prevents client-to-client communication"
+msgstr "Запрещает обмен данными между клиентами"
+
+#: applications/luci-app-mlo/htdocs/luci-static/resources/view/mlo/overview.js:1004
+msgid "RX Rate / TX Rate"
+msgstr "Скорость приёма / передачи"
+
+#: applications/luci-app-mlo/htdocs/luci-static/resources/view/mlo/overview.js:65
+msgid "Radio does not support Wi-Fi 7 (EHT)"
+msgstr "Радио не поддерживает Wi-Fi 7 (EHT)"
+
+#: applications/luci-app-mlo/htdocs/luci-static/resources/view/mlo/overview.js:66
+msgid "Radio is not part of a multi-radio wiphy"
+msgstr "Радио не входит в wiphy с несколькими радио"
+
+#: applications/luci-app-mlo/htdocs/luci-static/resources/view/mlo/overview.js:63
+msgid "Radio not found"
+msgstr "Радио не найдено"
+
+#: applications/luci-app-mlo/htdocs/luci-static/resources/view/mlo/overview.js:308
+msgid ""
+"Regular networks remain available in the <a href=\"%s\">Wireless overview</"
+"a>."
+msgstr "Обычные сети по-прежнему доступны в <a href=\"%s\">обзоре беспроводных сетей</a>."
+
+#: applications/luci-app-mlo/htdocs/luci-static/resources/view/mlo/overview.js:327
+msgid "Regulatory domain of %s"
+msgstr "Регион (регуляторный домен) %s"
+
+#: applications/luci-app-mlo/htdocs/luci-static/resources/view/mlo/overview.js:967
+msgid "Remove"
+msgstr "Удалить"
+
+#: applications/luci-app-mlo/htdocs/luci-static/resources/view/mlo/overview.js:655
+msgid "SAE-EXT-KEY (SAE-GDH)"
+msgstr "SAE-EXT-KEY (SAE-GDH)"
+
+#: applications/luci-app-mlo/htdocs/luci-static/resources/view/mlo/overview.js:975
+msgid "SSID"
+msgstr "SSID"
+
+#: applications/luci-app-mlo/htdocs/luci-static/resources/view/mlo/overview.js:982
+msgid "Security"
+msgstr "Защита"
+
+#: applications/luci-app-mlo/htdocs/luci-static/resources/view/mlo/overview.js:75
+msgid "Select at least two links"
+msgstr "Выберите не меньше двух линков"
+
+#: applications/luci-app-mlo/htdocs/luci-static/resources/view/mlo/overview.js:82
+msgid "Set a MAC address for every link or for none"
+msgstr "Задайте MAC-адрес для всех линков или ни для одного"
+
+#: applications/luci-app-mlo/htdocs/luci-static/resources/view/mlo/overview.js:365
+msgid "Set on all radios of %s"
+msgstr "Установить на всех радио %s"
+
+#: applications/luci-app-mlo/htdocs/luci-static/resources/view/mlo/overview.js:1003
+msgid "Signal"
+msgstr "Сигнал"
+
+#: applications/luci-app-mlo/htdocs/luci-static/resources/view/mlo/overview.js:756
+msgid "Switch %s to Wi-Fi 7 (%s)"
+msgstr "Перевести %s в Wi-Fi 7 (%s)"
+
+#: applications/luci-app-mlo/htdocs/luci-static/resources/view/mlo/overview.js:285
+msgid ""
+"The Wi-Fi hardware does not support Wi-Fi 7 (802.11be) on at least two "
+"radios."
+msgstr "Оборудование Wi-Fi не поддерживает Wi-Fi 7 (802.11be) хотя бы на двух радио."
+
+#: applications/luci-app-mlo/htdocs/luci-static/resources/view/mlo/overview.js:677
+msgid ""
+"The address clients see for the multi-link device. Leave empty to derive it "
+"automatically."
+msgstr "Адрес многоканального устройства, который видят клиенты. Оставьте пустым для автоматического выбора."
+
+#: applications/luci-app-mlo/htdocs/luci-static/resources/view/mlo/overview.js:73
+msgid ""
+"The channel is not usable for an access point in the current regulatory "
+"domain"
+msgstr "Канал нельзя использовать для точки доступа в текущем регионе"
+
+#: applications/luci-app-mlo/htdocs/luci-static/resources/view/mlo/overview.js:72
+msgid "The channel width is not available on this radio or channel"
+msgstr "Эта ширина канала недоступна на этом радио или канале"
+
+#: applications/luci-app-mlo/htdocs/luci-static/resources/view/mlo/overview.js:335
+msgid ""
+"The configured country %s is not active yet. It takes effect after applying "
+"the configuration; if it stays different, the driver rejected the country "
+"code."
+msgstr "Заданная страна %s ещё не действует. Она вступит в силу после применения настроек; если значение не изменится, драйвер отверг этот код страны."
+
+#: applications/luci-app-mlo/htdocs/luci-static/resources/view/mlo/overview.js:346
+msgid ""
+"The country code \"00\" (world) set on %s is not accepted by hostapd. Select "
+"the country the device is operated in; it must be the same on all radios of "
+"%s."
+msgstr "Код страны «00» (world), заданный для %s, hostapd не принимает. Выберите страну, в которой работает устройство; она должна совпадать на всех радио %s."
+
+#: applications/luci-app-mlo/htdocs/luci-static/resources/view/mlo/overview.js:351
+msgid ""
+"The country code differs between the radios of %s. One country applies to "
+"the whole wiphy, so hostapd would use an arbitrary one of them."
+msgstr "Код страны различается между радио %s. Страна действует на весь wiphy, поэтому hostapd взял бы любой из них."
+
+#: applications/luci-app-mlo/htdocs/luci-static/resources/view/mlo/overview.js:83
+msgid ""
+"The country code differs between the radios; fix it above the MLO networks "
+"list"
+msgstr "Код страны различается между радио; исправьте это над списком сетей MLO"
+
+#: applications/luci-app-mlo/htdocs/luci-static/resources/view/mlo/overview.js:298
+msgid ""
+"The installed hostapd lacks 802.11be support; MLO networks will not start."
+msgstr "Установленный hostapd собран без 802.11be; сети MLO не запустятся."
+
+#: applications/luci-app-mlo/htdocs/luci-static/resources/view/mlo/overview.js:301
+msgid ""
+"The installed hostapd lacks WPA3 (SAE) support, which MLO requires. Install "
+"a full wpad variant, e.g. wpad-mbedtls."
+msgstr "Установленный hostapd не поддерживает WPA3 (SAE), а для MLO он обязателен. Установите полный вариант wpad, например wpad-mbedtls."
+
+#: applications/luci-app-mlo/htdocs/luci-static/resources/view/mlo/overview.js:78
+msgid "The key must be 8 to 63 characters or 64 hexadecimal digits"
+msgstr "Ключ должен содержать от 8 до 63 символов или 64 шестнадцатеричные цифры"
+
+#: applications/luci-app-mlo/htdocs/luci-static/resources/view/mlo/overview.js:268
+msgid ""
+"The luci.mlo backend is not available. Reload rpcd (<code>service rpcd "
+"reload</code>) or reinstall luci-app-mlo."
+msgstr "Бэкенд luci.mlo недоступен. Перезагрузите rpcd (<code>service rpcd reload</code>) или переустановите luci-app-mlo."
+
+#: applications/luci-app-mlo/htdocs/luci-static/resources/view/mlo/overview.js:537
+msgid "The network interface(s) the MLO interface is bridged into."
+msgstr "Сетевой интерфейс (или несколько), в мост которого входит интерфейс MLO."
+
+#: applications/luci-app-mlo/htdocs/luci-static/resources/view/mlo/overview.js:71
+msgid "The radio is disabled; it will be enabled for this network"
+msgstr "Радио выключено; для этой сети оно будет включено"
+
+#: applications/luci-app-mlo/htdocs/luci-static/resources/view/mlo/overview.js:70
+msgid "The radio is not in a Wi-Fi 7 (EHT) mode"
+msgstr "Радио работает не в режиме Wi-Fi 7 (EHT)"
+
+#: applications/luci-app-mlo/htdocs/luci-static/resources/view/mlo/overview.js:381
+msgid ""
+"The regulatory rules of %s (%s) forbid 802.11be (EHT) on %s. Multi-Link "
+"Operation requires Wi-Fi 7 on every link and is therefore not available."
+msgstr "Регуляторные правила %s (%s) запрещают 802.11be (EHT) на %s. Multi-Link Operation требует Wi-Fi 7 на каждом линке, поэтому недоступен."
+
+#: applications/luci-app-mlo/htdocs/luci-static/resources/view/mlo/overview.js:273
+msgid "The ucode nl80211 module (ucode-mod-nl80211) is not installed."
+msgstr "Модуль ucode nl80211 (ucode-mod-nl80211) не установлен."
+
+#: applications/luci-app-mlo/htdocs/luci-static/resources/view/mlo/overview.js:722
+msgid "These are settings of the radio %s: they apply to every network on it."
+msgstr "Это настройки радио %s: они действуют на все сети этого радио."
+
+#: applications/luci-app-mlo/htdocs/luci-static/resources/view/mlo/overview.js:278
+msgid ""
+"This OpenWrt version does not support Multi-Link Operation: the wireless "
+"scripts or the kernel do not provide the per-radio information MLO needs."
+msgstr "Эта версия OpenWrt не поддерживает Multi-Link Operation: беспроводные скрипты или ядро не дают нужных MLO сведений о каждом радио."
+
+#: applications/luci-app-mlo/htdocs/luci-static/resources/view/mlo/overview.js:383
+msgid ""
+"Use separate Wi-Fi 6/6E (802.11ax) access points per band instead, "
+"configured in the <a href=\"%s\">Wireless overview</a>."
+msgstr "Вместо этого используйте отдельные точки доступа Wi-Fi 6/6E (802.11ax) на каждом диапазоне, настроив их в <a href=\"%s\">обзоре беспроводных сетей</a>."
+
+#: applications/luci-app-mlo/htdocs/luci-static/resources/view/mlo/overview.js:58
+msgid "WPA2-PSK/WPA3-SAE Compatibility Mode"
+msgstr "Режим совместимости WPA2-PSK/WPA3-SAE"
+
+#: applications/luci-app-mlo/htdocs/luci-static/resources/view/mlo/overview.js:57
+msgid "WPA3-SAE"
+msgstr "WPA3-SAE"
+
+#: applications/luci-app-mlo/htdocs/luci-static/resources/view/mlo/overview.js:534
+msgid ""
+"Where the ESSID is hidden, clients may fail to roam and airtime efficiency "
+"may be significantly reduced."
+msgstr "Если ESSID скрыт, клиенты могут плохо переключаться между точками доступа, а эффективность использования эфира может заметно снизиться."
+
+#: applications/luci-app-mlo/htdocs/luci-static/resources/view/mlo/overview.js:919
+msgid ""
+"Wi-Fi 7 Multi-Link Operation combines several radios into one access point, "
+"an <em>AP MLD</em> (multi-link device): one network name, one MLD MAC "
+"address and one WPA3 configuration on 2.4, 5 and 6 GHz at the same time. Wi-"
+"Fi 7 clients connect once and use all links; older clients use one link like "
+"a regular access point."
+msgstr "Wi-Fi 7 Multi-Link Operation объединяет несколько радио в одну точку доступа — <em>AP MLD</em> (многоканальное устройство): одно имя сети, один MAC-адрес MLD и одна настройка WPA3 одновременно на 2,4, 5 и 6 ГГц. Клиенты Wi-Fi 7 подключаются один раз и используют все линки; старые клиенты используют один линк, как обычную точку доступа."
+
+#: applications/luci-app-mlo/htdocs/luci-static/resources/view/mlo/overview.js:632
+msgid ""
+"Wi-Fi 7 certification requires WPA3 for MLO. Management frame protection "
+"(802.11w) and beacon protection are enabled automatically."
+msgstr "Сертификация Wi-Fi 7 требует WPA3 для MLO. Защита служебных кадров (802.11w) и защита маяков включаются автоматически."
+
+#: applications/luci-app-mlo/htdocs/luci-static/resources/view/mlo/overview.js:1043
+msgid ""
+"Wi-Fi 7 clients are listed with their MLD address. Per-link details are "
+"shown when the driver reports them."
+msgstr "Клиенты Wi-Fi 7 показаны по адресу MLD. Данные по отдельным линкам показываются, если драйвер их сообщает."
+
+#: applications/luci-app-mlo/htdocs/luci-static/resources/view/mlo/overview.js:380
+msgid "Wi-Fi 7 is not permitted in this regulatory domain"
+msgstr "Wi-Fi 7 запрещён в этом регионе"
+
+#: applications/luci-app-mlo/htdocs/luci-static/resources/view/mlo/overview.js:69
+msgid ""
+"Wi-Fi 7 is not permitted on this band in the current regulatory domain "
+"(NO_EHT)"
+msgstr "Wi-Fi 7 на этом диапазоне запрещён в текущем регионе (NO_EHT)"
+
+#: applications/luci-app-mlo/htdocs/luci-static/resources/view/mlo/overview.js:518
+msgid "Wireless Security"
+msgstr "Безопасность беспроводной сети"
+
+#: applications/luci-app-mlo/htdocs/luci-static/resources/view/mlo/overview.js:91
+msgid "active"
+msgstr "работает"
+
+#: applications/luci-app-mlo/htdocs/luci-static/resources/view/mlo/overview.js:778
+msgid "auto"
+msgstr "авто"
+
+#: applications/luci-app-mlo/htdocs/luci-static/resources/view/mlo/overview.js:679
+#: applications/luci-app-mlo/htdocs/luci-static/resources/view/mlo/overview.js:686
+#: applications/luci-app-mlo/htdocs/luci-static/resources/view/mlo/overview.js:709
+msgid "automatic"
+msgstr "автоматически"
+
+#: applications/luci-app-mlo/htdocs/luci-static/resources/view/mlo/overview.js:435
+#: applications/luci-app-mlo/htdocs/luci-static/resources/view/mlo/overview.js:443
+msgid "channel %s"
+msgstr "канал %s"
+
+#: applications/luci-app-mlo/htdocs/luci-static/resources/view/mlo/overview.js:805
+msgid "driver default"
+msgstr "по умолчанию драйвера"
+
+#: applications/luci-app-mlo/htdocs/luci-static/resources/view/mlo/overview.js:634
+msgid "experimental with MLO"
+msgstr "с MLO не проверено"
+
+#: applications/luci-app-mlo/htdocs/luci-static/resources/view/mlo/overview.js:98
+msgid "interface not running"
+msgstr "интерфейс не запущен"
+
+#: applications/luci-app-mlo/htdocs/luci-static/resources/view/mlo/overview.js:101
+msgid "link disabled"
+msgstr "линк выключен"
+
+#: applications/luci-app-mlo/htdocs/luci-static/resources/view/mlo/overview.js:99
+msgid "link not active"
+msgstr "линк не активен"
+
+#: applications/luci-app-mlo/htdocs/luci-static/resources/view/mlo/overview.js:94
+msgid "network disabled"
+msgstr "сеть выключена"
+
+#: applications/luci-app-mlo/htdocs/luci-static/resources/view/mlo/overview.js:100
+msgid "no per-link data from the kernel"
+msgstr "ядро не сообщает данные по линкам"
+
+#: applications/luci-app-mlo/htdocs/luci-static/resources/view/mlo/overview.js:451
+msgid "no status"
+msgstr "нет данных о состоянии"
+
+#: applications/luci-app-mlo/htdocs/luci-static/resources/view/mlo/overview.js:734
+msgid "not Wi-Fi 7"
+msgstr "не Wi-Fi 7"
+
+#: applications/luci-app-mlo/htdocs/luci-static/resources/view/mlo/overview.js:734
+msgid "not available"
+msgstr "недоступно"
+
+#: applications/luci-app-mlo/htdocs/luci-static/resources/view/mlo/overview.js:780
+msgid "not permitted"
+msgstr "не разрешено"
+
+#: applications/luci-app-mlo/htdocs/luci-static/resources/view/mlo/overview.js:642
+#: applications/luci-app-mlo/htdocs/luci-static/resources/view/mlo/overview.js:986
+msgid "not permitted for MLO"
+msgstr "недопустимо для MLO"
+
+#: applications/luci-app-mlo/htdocs/luci-static/resources/view/mlo/overview.js:105
+#: applications/luci-app-mlo/htdocs/luci-static/resources/view/mlo/overview.js:482
+msgid "not running"
+msgstr "не запущено"
+
+#: applications/luci-app-mlo/htdocs/luci-static/resources/view/mlo/overview.js:732
+#: applications/luci-app-mlo/htdocs/luci-static/resources/view/mlo/overview.js:776
+msgid "not set"
+msgstr "не задано"
+
+#: applications/luci-app-mlo/htdocs/luci-static/resources/view/mlo/overview.js:92
+msgid "radar check (DFS), up to %d s"
+msgstr "проверка на радар (DFS), до %d с"
+
+#: applications/luci-app-mlo/htdocs/luci-static/resources/view/mlo/overview.js:97
+msgid "radar detected, channel temporarily blocked"
+msgstr "обнаружен радар, канал временно заблокирован"
+
+#: applications/luci-app-mlo/htdocs/luci-static/resources/view/mlo/overview.js:95
+msgid "radio disabled"
+msgstr "радио выключено"
+
+#: applications/luci-app-mlo/htdocs/luci-static/resources/view/mlo/overview.js:96
+msgid "radio not available"
+msgstr "радио недоступно"
+
+#: applications/luci-app-mlo/htdocs/luci-static/resources/view/mlo/overview.js:102
+msgid "radio section missing"
+msgstr "нет секции радио"
+
+#: applications/luci-app-mlo/htdocs/luci-static/resources/view/mlo/overview.js:93
+msgid "starting"
+msgstr "запускается"
+
+#: applications/luci-app-mlo/htdocs/luci-static/resources/view/mlo/overview.js:382
+msgid "the remaining bands"
+msgstr "остальных диапазонах"
+
+#: applications/luci-app-mlo/htdocs/luci-static/resources/view/mlo/overview.js:328
+msgid "unknown"
+msgstr "неизвестно"

@@ -1,0 +1,22 @@
+{
+	"luci-app-mlo": {
+		"description": "Grant access to Wi-Fi 7 Multi-Link Operation (MLO) configuration",
+		"read": {
+			"ubus": {
+				"luci.mlo": [ "getCapabilities", "getStatus", "getStations" ],
+				"network.wireless": [ "status" ],
+				"iwinfo": [ "countrylist" ],
+				"luci-rpc": [ "getBoardJSON", "getHostHints", "getNetworkDevices", "getWirelessDevices" ],
+				"network": [ "get_proto_handlers" ],
+				"network.interface": [ "dump" ]
+			},
+			"uci": [ "wireless", "network", "firewall" ]
+		},
+		"write": {
+			"ubus": {
+				"hostapd.*": [ "del_client" ]
+			},
+			"uci": [ "wireless" ]
+		}
+	}
+}
