@@ -15,6 +15,7 @@ Supports UART-less installation directly through the stock Mercusys WebUI, dual-
 - [Installer Modes](#installer-modes)
 - [Dual-Slot NAND (A / B) & 100% Mode](#dual-slot-nand-a--b--100-mode)
 - [IPQ5322 / IPQ5332 Technical Reference](#ipq5322--ipq5332-technical-reference)
+- [Disassembly, UART & Antenna Map (RU)](./DISASSEMBLY.md)
 - [Recovery & Stock Rollback](#recovery--stock-rollback)
 - [Building from Source](#building-from-source)
 

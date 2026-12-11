@@ -29,13 +29,17 @@ function sync()
 			own[o] = r.value;
 	}
 
+	let local_bssids = {};
+	for (let o, v in own)
+		local_bssids[lc(v[0])] = true;
+
 	for (let o, v in own) {
-		let want = [];
+		let cur = conn.call(o, 'rrm_nr_list');
+		let want = filter(cur?.list ?? [], (e) => !local_bssids[lc(e[0])]);
 		for (let p, w in own)
 			if (p != o && w[1] == v[1] && lc(w[0]) != lc(v[0]))
 				push(want, w);
 
-		let cur = conn.call(o, 'rrm_nr_list');
 		if (nr_key(cur?.list) == nr_key(want))
 			continue;
 

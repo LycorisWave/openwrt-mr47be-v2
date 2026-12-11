@@ -1,0 +1,14 @@
+{
+	"admin/network/wireless/mlo": {
+		"title": "Multi-Link (MLO)",
+		"order": 20,
+		"action": {
+			"type": "view",
+			"path": "mlo/overview"
+		},
+		"depends": {
+			"acl": [ "luci-app-mlo" ],
+			"uci": { "wireless": { "@wifi-device": true } }
+		}
+	}
+}

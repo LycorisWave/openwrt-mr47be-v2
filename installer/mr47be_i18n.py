@@ -124,6 +124,14 @@ _EN = {
 
     "mode_stock_web_desc": "HTTP API · no UART",
 
+    "mode_upgrade": "Upgrade OpenWrt",
+
+    "mode_upgrade_desc": "Keep all configs · SSH",
+
+    "upgrade_keep_cfg": "Upgrade OpenWrt (keep configs)",
+
+    "confirm_upgrade": "Confirm Upgrade",
+
     "mode_openwrt_ssh": "OpenWrt (SSH)",
 
     "mode_openwrt_ssh_desc": "LAN · no UART",
@@ -2276,6 +2284,81 @@ _EXTRA_LANGS = {
 
 
 _TRANSLATIONS.update(_EXTRA_LANGS)
+
+
+_UPGRADE_I18N = {
+
+    "ru": ("Обновить OpenWrt (Upgrade)", "Сохранить конфиги · SSH", "Обновить OpenWrt (сохранить конфиги)", "Подтверждение обновления"),
+
+    "uk": ("Оновити OpenWrt (Upgrade)", "Зберегти конфіги · SSH", "Оновити OpenWrt (зберегти конфіги)", "Підтвердження оновлення"),
+
+    "pl": ("Aktualizuj OpenWrt (Upgrade)", "Zachowaj konfigurację · SSH", "Aktualizuj OpenWrt (zachowaj konfigurację)", "Potwierdź aktualizację"),
+
+    "de": ("OpenWrt aktualisieren (Upgrade)", "Konfiguration behalten · SSH", "OpenWrt aktualisieren (Konfig. behalten)", "Aktualisierung bestätigen"),
+
+    "fr": ("Mettre à jour OpenWrt (Upgrade)", "Garder les configs · SSH", "Mettre à jour OpenWrt (garder configs)", "Confirmer la mise à jour"),
+
+    "es": ("Actualizar OpenWrt (Upgrade)", "Conservar configs · SSH", "Actualizar OpenWrt (conservar configs)", "Confirmar actualización"),
+
+    "it": ("Aggiorna OpenWrt (Upgrade)", "Mantieni configurazioni · SSH", "Aggiorna OpenWrt (mantieni config.)", "Conferma aggiornamento"),
+
+    "pt": ("Atualizar OpenWrt (Upgrade)", "Manter configurações · SSH", "Atualizar OpenWrt (manter configs)", "Confirmar atualização"),
+
+    "nl": ("OpenWrt upgraden (Upgrade)", "Configuratie behouden · SSH", "OpenWrt upgraden (config. behouden)", "Upgrade bevestigen"),
+
+    "cs": ("Aktualizovat OpenWrt (Upgrade)", "Zachovat konfiguraci · SSH", "Aktualizovat OpenWrt (zachovat konf.)", "Potvrdit aktualizaci"),
+
+    "sk": ("Aktualizovať OpenWrt (Upgrade)", "Zachovať konfiguráciu · SSH", "Aktualizovať OpenWrt (zachovať konf.)", "Potvrdiť aktualizáciu"),
+
+    "ro": ("Actualizare OpenWrt (Upgrade)", "Păstrează setările · SSH", "Actualizare OpenWrt (păstrează setările)", "Confirmă actualizarea"),
+
+    "bg": ("Обновяване на OpenWrt (Upgrade)", "Запази настройките · SSH", "Обновяване на OpenWrt (запази настройките)", "Потвърди обновяването"),
+
+    "hu": ("OpenWrt frissítése (Upgrade)", "Konfiguráció megőrzése · SSH", "OpenWrt frissítése (konfig. megőrzése)", "Frissítés megerősítése"),
+
+    "el": ("Αναβάθμιση OpenWrt (Upgrade)", "Διατήρηση ρυθμίσεων · SSH", "Αναβάθμιση OpenWrt (διατήρηση ρυθμίσεων)", "Επιβεβαίωση αναβάθμισης"),
+
+    "sv": ("Uppgradera OpenWrt (Upgrade)", "Behåll konfiguration · SSH", "Uppgradera OpenWrt (behåll konf.)", "Bekräfta uppgradering"),
+
+    "no": ("Oppgrader OpenWrt (Upgrade)", "Behold konfigurasjon · SSH", "Oppgrader OpenWrt (behold konf.)", "Bekreft oppgradering"),
+
+    "fi": ("Päivitä OpenWrt (Upgrade)", "Säilytä asetukset · SSH", "Päivitä OpenWrt (säilytä asetukset)", "Vahvista päivitys"),
+
+    "da": ("Opgrader OpenWrt (Upgrade)", "Behold konfiguration · SSH", "Opgrader OpenWrt (behold konf.)", "Bekræft opgradering"),
+
+    "hr": ("Nadogradi OpenWrt (Upgrade)", "Zadrži postavke · SSH", "Nadogradi OpenWrt (zadrži postavke)", "Potvrdi nadogradnju"),
+
+    "sr": ("Надогради OpenWrt (Upgrade)", "Сачувај подешавања · SSH", "Надогради OpenWrt (сачувај подешавања)", "Потврди надоградњу"),
+
+    "tr": ("OpenWrt Yükselt (Upgrade)", "Ayarları koru · SSH", "OpenWrt Yükselt (ayarları koru)", "Yükseltmeyi onayla"),
+
+    "lt": ("Atnaujinti OpenWrt (Upgrade)", "Išsaugoti nustatymus · SSH", "Atnaujinti OpenWrt (išsaugoti nustatymus)", "Patvirtinti atnaujinimą"),
+
+    "lv": ("Atjaunināt OpenWrt (Upgrade)", "Saglabāt iestatījumus · SSH", "Atjaunināt OpenWrt (saglabāt iestatījumus)", "Apstiprināt atjaunināšanu"),
+
+    "et": ("Uuenda OpenWrt (Upgrade)", "Säilita seaded · SSH", "Uuenda OpenWrt (säilita seaded)", "Kinnita uuendamine"),
+
+    "zh": ("升级 OpenWrt (Upgrade)", "保留全部配置 · SSH", "升级 OpenWrt (保留配置)", "确认升级"),
+
+    "ja": ("OpenWrt アップグレード (Upgrade)", "設定を保持 · SSH", "OpenWrt アップグレード (設定保持)", "アップグレード確認"),
+
+}
+
+for _lc, (_t1, _t2, _t3, _t4) in _UPGRADE_I18N.items():
+
+    if _lc in _TRANSLATIONS:
+
+        _TRANSLATIONS[_lc].update({
+
+            "mode_upgrade": _t1,
+
+            "mode_upgrade_desc": _t2,
+
+            "upgrade_keep_cfg": _t3,
+
+            "confirm_upgrade": _t4,
+
+        })
 
 
 _EN_TO_KEY = {v: k for k, v in _EN.items() if "{" not in v}
