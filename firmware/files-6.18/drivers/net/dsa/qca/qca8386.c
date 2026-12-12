@@ -63,12 +63,16 @@
 #define   QCA8386_FW_CTRL1_MC_DP_MASK		GENMASK(14, 8)
 #define   QCA8386_FW_CTRL1_UC_DP_MASK		GENMASK(6, 0)
 
+#define QCA8386_REG_SERVICE_TAG			0x048
+#define   QCA8386_SERVICE_TAG_STAG_MODE		BIT(17)
+#define   QCA8386_SERVICE_TAG_VALUE_MASK	GENMASK(15, 0)
+
 #define QCA8386_PORT_LOOKUP_CTRL(_i)		(0x660 + (_i) * 0xc)
 #define   QCA8386_PORT_LOOKUP_MEMBER		GENMASK(6, 0)
 #define   QCA8386_PORT_LOOKUP_VLAN_MODE_MASK	GENMASK(9, 8)
 #define   QCA8386_PORT_LOOKUP_VLAN_MODE(x)	FIELD_PREP(QCA8386_PORT_LOOKUP_VLAN_MODE_MASK, x)
 #define   QCA8386_PORT_LOOKUP_VLAN_MODE_NONE	QCA8386_PORT_LOOKUP_VLAN_MODE(0x0)
-#define   QCA8386_PORT_LOOKUP_VLAN_MODE_SECURE	QCA8386_PORT_LOOKUP_VLAN_MODE(0x3)
+#define   QCA8386_PORT_LOOKUP_VLAN_MODE_FALLBACK QCA8386_PORT_LOOKUP_VLAN_MODE(0x1)
 #define   QCA8386_PORT_LOOKUP_STATE_MASK	GENMASK(18, 16)
 #define   QCA8386_PORT_LOOKUP_STATE(x)		FIELD_PREP(QCA8386_PORT_LOOKUP_STATE_MASK, x)
 #define   QCA8386_PORT_LOOKUP_STATE_DISABLED	QCA8386_PORT_LOOKUP_STATE(0x0)
@@ -77,30 +81,6 @@
 #define   QCA8386_PORT_LOOKUP_STATE_LEARNING	QCA8386_PORT_LOOKUP_STATE(0x3)
 #define   QCA8386_PORT_LOOKUP_STATE_FORWARD	QCA8386_PORT_LOOKUP_STATE(0x4)
 #define   QCA8386_PORT_LOOKUP_LEARN		BIT(20)
-
-#define QCA8386_REG_VTU_FUNC0			0x610
-#define   QCA8386_VTU_FUNC0_VALID		BIT(20)
-#define   QCA8386_VTU_FUNC0_IVL_EN		BIT(19)
-#define   QCA8386_VTU_FUNC0_EG_MODE_PORT_SHIFT(_i)	(4 + (_i) * 2)
-#define   QCA8386_VTU_FUNC0_EG_MODE_MASK	GENMASK(1, 0)
-#define   QCA8386_VTU_FUNC0_EG_MODE_PORT_MASK(_i)	(GENMASK(1, 0) << QCA8386_VTU_FUNC0_EG_MODE_PORT_SHIFT(_i))
-#define   QCA8386_VTU_FUNC0_EG_MODE_UNTAG	FIELD_PREP(QCA8386_VTU_FUNC0_EG_MODE_MASK, 0x1)
-#define   QCA8386_VTU_FUNC0_EG_MODE_PORT_UNTAG(_i)	(QCA8386_VTU_FUNC0_EG_MODE_UNTAG << QCA8386_VTU_FUNC0_EG_MODE_PORT_SHIFT(_i))
-#define   QCA8386_VTU_FUNC0_EG_MODE_TAG		FIELD_PREP(QCA8386_VTU_FUNC0_EG_MODE_MASK, 0x2)
-#define   QCA8386_VTU_FUNC0_EG_MODE_PORT_TAG(_i)	(QCA8386_VTU_FUNC0_EG_MODE_TAG << QCA8386_VTU_FUNC0_EG_MODE_PORT_SHIFT(_i))
-#define   QCA8386_VTU_FUNC0_EG_MODE_NOT		FIELD_PREP(QCA8386_VTU_FUNC0_EG_MODE_MASK, 0x3)
-#define   QCA8386_VTU_FUNC0_EG_MODE_PORT_NOT(_i)	(QCA8386_VTU_FUNC0_EG_MODE_NOT << QCA8386_VTU_FUNC0_EG_MODE_PORT_SHIFT(_i))
-#define QCA8386_REG_VTU_FUNC1			0x614
-#define   QCA8386_VTU_FUNC1_BUSY		BIT(31)
-#define   QCA8386_VTU_FUNC1_VID_MASK		GENMASK(27, 16)
-#define   QCA8386_VTU_FUNC1_FULL		BIT(4)
-
-enum qca8386_vlan_cmd {
-	QCA8386_VLAN_FLUSH = 1,
-	QCA8386_VLAN_LOAD = 2,
-	QCA8386_VLAN_PURGE = 3,
-	QCA8386_VLAN_READ = 6,
-};
 
 #define QCA8386_PORT_VID_DEF			1
 #define QCA8386_CPU_VID_BASE			4080
@@ -111,15 +91,19 @@ enum qca8386_vlan_cmd {
 #define   QCA8386_PORT_VLAN_EG_MODE_MASK	GENMASK(13, 12)
 #define   QCA8386_PORT_VLAN_EG_MODE_UNMOD	0
 #define   QCA8386_PORT_VLAN_EG_MODE_TAGGED	2
+#define   QCA8386_PORT_VLAN_EG_MODE_UNTOUCHED	3
+#define   QCA8386_PORT_VLAN_COREP_EN		BIT(9)
+#define   QCA8386_PORT_VLAN_TLS_EN		BIT(7)
+#define   QCA8386_PORT_VLAN_PROP_EN		BIT(6)
 #define QCA8386_EGRESS_VLAN(x)			(0x0c70 + (4 * ((x) / 2)))
 #define   QCA8386_EGREES_VLAN_PORT_SHIFT(_i)	(16 * ((_i) % 2))
 #define   QCA8386_EGREES_VLAN_PORT_MASK(_i)	(GENMASK(11, 0) << QCA8386_EGREES_VLAN_PORT_SHIFT(_i))
 #define   QCA8386_EGREES_VLAN_PORT(_i, x)	((x) << QCA8386_EGREES_VLAN_PORT_SHIFT(_i))
 
-static bool rx_vlan_rss;
+static bool rx_vlan_rss = true;
 module_param(rx_vlan_rss, bool, 0444);
 MODULE_PARM_DESC(rx_vlan_rss,
-		 "Tag CPU RX frames with per-port VID 4081-4084 for PPE RSS (disables 802.1Q VLAN)");
+		 "Tag CPU RX frames with per-port VID 4081-4084 for PPE RSS (set 0 for software 802.1Q VLANs)");
 
 #define QCA8386_WORK_MODE_CFG			0x90f030
 #define   QCA8386_WORK_MODE_MASK		GENMASK(5, 0)
@@ -154,7 +138,7 @@ MODULE_PARM_DESC(rx_vlan_rss,
 
 #define QCA8386_REG_ATU_FUNC			0x60c
 #define   QCA8386_ATU_FUNC_BUSY			BIT(31)
-#define   QCA8386_ATU_FUNC_REQ			BIT(30)
+#define   QCA8386_ATU_FUNC_REQ			BIT(31)
 #define   QCA8386_FDB_FLUSH			1
 
 #define QCA8386_MAX_FRAME_SIZE			0x78
@@ -314,14 +298,17 @@ err:
 	return ret;
 }
 
-static void
+static int
 qca8386_mii_write32(struct mii_bus *bus, int phy_id, u32 regnum, u32 val)
 {
-	if (qca8386_mii_write_lo(bus, phy_id, regnum, val) < 0)
-		return;
+	int ret;
 
-	qca8386_mii_write_hi(bus, phy_id,
-			     regnum | QCA8386_MII_REG_UPPER_16, val);
+	ret = qca8386_mii_write_lo(bus, phy_id, regnum, val);
+	if (ret < 0)
+		return ret;
+
+	return qca8386_mii_write_hi(bus, phy_id,
+				    regnum | QCA8386_MII_REG_UPPER_16, val);
 }
 
 static int
@@ -378,7 +365,7 @@ qca8386_write_mii(struct qca8386_priv *priv, u32 reg, u32 val)
 	if (ret < 0)
 		goto exit;
 
-	qca8386_mii_write32(bus, 0x10 | r2, r1, val);
+	ret = qca8386_mii_write32(bus, 0x10 | r2, r1, val);
 
 exit:
 	mutex_unlock(&bus->mdio_lock);
@@ -408,7 +395,7 @@ qca8386_regmap_update_bits_mii(struct qca8386_priv *priv, u32 reg,
 
 	val &= ~mask;
 	val |= write_val;
-	qca8386_mii_write32(bus, 0x10 | r2, r1, val);
+	ret = qca8386_mii_write32(bus, 0x10 | r2, r1, val);
 
 exit:
 	mutex_unlock(&bus->mdio_lock);
@@ -423,9 +410,10 @@ qca8386_bulk_read(void *ctx, const void *reg_buf, size_t reg_len,
 	int i, count = val_len / sizeof(u32), ret;
 	struct qca8386_priv *priv = ctx;
 	u32 reg = *(u16 *)reg_buf;
+	u32 *val = val_buf;
 
 	for (i = 0; i < count; i++, reg += sizeof(u32)) {
-		ret = qca8386_read_mii(priv, reg, val_buf + i);
+		ret = qca8386_read_mii(priv, reg, &val[i]);
 		if (ret < 0)
 			return ret;
 	}
@@ -723,15 +711,22 @@ static int qca8386_setup(struct dsa_switch *ds)
 		if (ret)
 			return ret;
 
+		ret = qca8386_write(priv, QCA8386_REG_SERVICE_TAG,
+				    QCA8386_SERVICE_TAG_STAG_MODE | ETH_P_8021AD);
+		if (ret)
+			return ret;
+
 		ret = qca8386_rmw(priv, QCA8386_REG_PORT_VLAN_CTRL1(QCA8386_CPU_PORT),
-				  QCA8386_PORT_VLAN_EG_MODE_MASK,
+				  QCA8386_PORT_VLAN_EG_MODE_MASK |
+				  QCA8386_PORT_VLAN_COREP_EN |
+				  QCA8386_PORT_VLAN_TLS_EN |
+				  QCA8386_PORT_VLAN_PROP_EN,
 				  FIELD_PREP(QCA8386_PORT_VLAN_EG_MODE_MASK,
-					     QCA8386_PORT_VLAN_EG_MODE_TAGGED));
+					     QCA8386_PORT_VLAN_EG_MODE_UNMOD) |
+				  QCA8386_PORT_VLAN_COREP_EN);
 		if (ret)
 			return ret;
 	} else {
-		ds->configure_vlan_while_not_filtering = true;
-
 		ret = qca8386_rmw(priv, QCA8386_REG_PORT_HDR_CTRL(QCA8386_CPU_PORT),
 				  QCA8386_PORT_HDR_CTRL_RX_MASK | QCA8386_PORT_HDR_CTRL_TX_MASK,
 				  FIELD_PREP(QCA8386_PORT_HDR_CTRL_RX_MASK, QCA8386_PORT_HDR_CTRL_ALL) |
@@ -739,8 +734,14 @@ static int qca8386_setup(struct dsa_switch *ds)
 		if (ret)
 			return ret;
 
+		ret = qca8386_write(priv, QCA8386_REG_SERVICE_TAG, ETH_P_8021AD);
+		if (ret)
+			return ret;
+
 		ret = qca8386_rmw(priv, QCA8386_REG_PORT_VLAN_CTRL1(QCA8386_CPU_PORT),
-				  QCA8386_PORT_VLAN_EG_MODE_MASK,
+				  QCA8386_PORT_VLAN_EG_MODE_MASK |
+				  QCA8386_PORT_VLAN_COREP_EN |
+				  QCA8386_PORT_VLAN_TLS_EN,
 				  FIELD_PREP(QCA8386_PORT_VLAN_EG_MODE_MASK,
 					     QCA8386_PORT_VLAN_EG_MODE_UNMOD));
 		if (ret)
@@ -749,10 +750,16 @@ static int qca8386_setup(struct dsa_switch *ds)
 
 	dsa_switch_for_each_port(dp, ds) {
 		ret = qca8386_rmw(priv, QCA8386_PORT_LOOKUP_CTRL(dp->index),
-				  QCA8386_PORT_LOOKUP_MEMBER, 0);
+				  QCA8386_PORT_LOOKUP_MEMBER |
+				  QCA8386_PORT_LOOKUP_VLAN_MODE_MASK, 0);
 		if (ret)
 			return ret;
 	}
+
+	ret = qca8386_rmw(priv, QCA8386_PORT_LOOKUP_CTRL(QCA8386_CPU_PORT),
+			  QCA8386_PORT_LOOKUP_LEARN, 0);
+	if (ret)
+		return ret;
 
 	dsa_switch_for_each_user_port(dp, ds)
 		qca8386_port_set_status(priv, dp->index, 0);
@@ -790,11 +797,33 @@ static int qca8386_setup(struct dsa_switch *ds)
 		if (ret)
 			return ret;
 
-		ret = qca8386_rmw(priv, QCA8386_PORT_LOOKUP_CTRL(port),
-				  QCA8386_PORT_LOOKUP_VLAN_MODE_MASK,
-				  QCA8386_PORT_LOOKUP_VLAN_MODE_NONE);
-		if (ret)
-			return ret;
+		if (rx_vlan_rss) {
+			ret = qca8386_rmw(priv, QCA8386_REG_PORT_VLAN_CTRL1(port),
+					  QCA8386_PORT_VLAN_EG_MODE_MASK |
+					  QCA8386_PORT_VLAN_COREP_EN |
+					  QCA8386_PORT_VLAN_TLS_EN |
+					  QCA8386_PORT_VLAN_PROP_EN,
+					  FIELD_PREP(QCA8386_PORT_VLAN_EG_MODE_MASK,
+						     QCA8386_PORT_VLAN_EG_MODE_UNTOUCHED) |
+					  QCA8386_PORT_VLAN_TLS_EN);
+			if (ret)
+				return ret;
+
+			ret = qca8386_rmw(priv, QCA8386_PORT_LOOKUP_CTRL(port),
+					  QCA8386_PORT_LOOKUP_VLAN_MODE_MASK,
+					  QCA8386_PORT_LOOKUP_VLAN_MODE_FALLBACK);
+			if (ret)
+				return ret;
+		} else {
+			ret = qca8386_rmw(priv, QCA8386_REG_PORT_VLAN_CTRL1(port),
+					  QCA8386_PORT_VLAN_EG_MODE_MASK |
+					  QCA8386_PORT_VLAN_COREP_EN |
+					  QCA8386_PORT_VLAN_TLS_EN,
+					  FIELD_PREP(QCA8386_PORT_VLAN_EG_MODE_MASK,
+						     QCA8386_PORT_VLAN_EG_MODE_UNTOUCHED));
+			if (ret)
+				return ret;
+		}
 	}
 
 	ret = qca8386_write(priv, QCA8386_REG_HEADER_CTRL, 0);
@@ -802,7 +831,7 @@ static int qca8386_setup(struct dsa_switch *ds)
 		return ret;
 
 	ret = qca8386_write(priv, QCA8386_MAX_FRAME_SIZE,
-			    ETH_FRAME_LEN + ETH_FCS_LEN + VLAN_HLEN + QCA8386_HDR_LEN);
+			    ETH_FRAME_LEN + ETH_FCS_LEN + 2 * VLAN_HLEN + QCA8386_HDR_LEN);
 	if (ret)
 		return ret;
 
@@ -811,17 +840,6 @@ static int qca8386_setup(struct dsa_switch *ds)
 		dev_err(priv->dev, "failed to flush the address table: %d", ret);
 		return ret;
 	}
-
-	ret = qca8386_write(priv, QCA8386_REG_VTU_FUNC1,
-			    QCA8386_VTU_FUNC1_BUSY | QCA8386_VLAN_FLUSH);
-	if (ret)
-		return ret;
-
-	ret = regmap_read_poll_timeout(priv->regmap, QCA8386_REG_VTU_FUNC1, val,
-				       !(val & QCA8386_VTU_FUNC1_BUSY),
-				       1000, 100000);
-	if (ret)
-		return ret;
 
 	ret = qca8386_read(priv, QCA8386_REG_GLOBAL_FW_CTRL0, &val);
 	if (ret)
@@ -877,6 +895,9 @@ static int qca8386_port_bridge_join(struct dsa_switch *ds, int port,
 {
 	struct qca8386_priv *priv = ds->priv;
 
+	if (br_vlan_enabled(bridge.dev))
+		return -EOPNOTSUPP;
+
 	return qca8386_update_port_member(priv, port, bridge.dev, true);
 }
 
@@ -891,181 +912,6 @@ static void qca8386_port_bridge_leave(struct dsa_switch *ds, int port,
 		dev_err(priv->dev,
 			"failed to update port member on bridge leave: %d\n",
 			ret);
-}
-
-static int qca8386_vlan_access(struct qca8386_priv *priv,
-			       enum qca8386_vlan_cmd cmd, u16 vid)
-{
-	u32 reg;
-	int ret;
-
-	reg = QCA8386_VTU_FUNC1_BUSY | cmd |
-	      FIELD_PREP(QCA8386_VTU_FUNC1_VID_MASK, vid);
-
-	ret = qca8386_write(priv, QCA8386_REG_VTU_FUNC1, reg);
-	if (ret)
-		return ret;
-
-	ret = regmap_read_poll_timeout(priv->regmap, QCA8386_REG_VTU_FUNC1, reg,
-				       !(reg & QCA8386_VTU_FUNC1_BUSY),
-				       1000, 100000);
-	if (ret)
-		return ret;
-
-	if (cmd == QCA8386_VLAN_LOAD && (reg & QCA8386_VTU_FUNC1_FULL))
-		return -ENOMEM;
-
-	return 0;
-}
-
-static int qca8386_vlan_add(struct qca8386_priv *priv, u8 port, u16 vid,
-			    bool untagged)
-{
-	u32 reg;
-	int ret;
-
-	if (vid == 0)
-		return 0;
-
-	mutex_lock(&priv->reg_mutex);
-	ret = qca8386_vlan_access(priv, QCA8386_VLAN_READ, vid);
-	if (ret < 0)
-		goto out;
-
-	ret = qca8386_read(priv, QCA8386_REG_VTU_FUNC0, &reg);
-	if (ret < 0)
-		goto out;
-
-	if (!(reg & QCA8386_VTU_FUNC0_VALID))
-		reg = QCA8386_VTU_FUNC0_VALID | QCA8386_VTU_FUNC0_IVL_EN |
-		      GENMASK(17, 4);
-
-	reg |= QCA8386_VTU_FUNC0_VALID | QCA8386_VTU_FUNC0_IVL_EN;
-	reg &= ~QCA8386_VTU_FUNC0_EG_MODE_PORT_MASK(port);
-	if (untagged)
-		reg |= QCA8386_VTU_FUNC0_EG_MODE_PORT_UNTAG(port);
-	else
-		reg |= QCA8386_VTU_FUNC0_EG_MODE_PORT_TAG(port);
-
-	ret = qca8386_write(priv, QCA8386_REG_VTU_FUNC0, reg);
-	if (ret)
-		goto out;
-
-	ret = qca8386_vlan_access(priv, QCA8386_VLAN_LOAD, vid);
-
-out:
-	mutex_unlock(&priv->reg_mutex);
-	return ret;
-}
-
-static int qca8386_vlan_del(struct qca8386_priv *priv, u8 port, u16 vid)
-{
-	u32 reg, mask;
-	int ret, i;
-	bool del;
-
-	mutex_lock(&priv->reg_mutex);
-	ret = qca8386_vlan_access(priv, QCA8386_VLAN_READ, vid);
-	if (ret < 0)
-		goto out;
-
-	ret = qca8386_read(priv, QCA8386_REG_VTU_FUNC0, &reg);
-	if (ret < 0)
-		goto out;
-
-	reg &= ~QCA8386_VTU_FUNC0_EG_MODE_PORT_MASK(port);
-	reg |= QCA8386_VTU_FUNC0_EG_MODE_PORT_NOT(port);
-
-	del = true;
-	for (i = 0; i < QCA8386_NUM_PORTS; i++) {
-		mask = QCA8386_VTU_FUNC0_EG_MODE_PORT_NOT(i);
-		if ((reg & mask) != mask) {
-			del = false;
-			break;
-		}
-	}
-
-	if (del) {
-		ret = qca8386_vlan_access(priv, QCA8386_VLAN_PURGE, vid);
-	} else {
-		ret = qca8386_write(priv, QCA8386_REG_VTU_FUNC0, reg);
-		if (ret)
-			goto out;
-		ret = qca8386_vlan_access(priv, QCA8386_VLAN_LOAD, vid);
-	}
-
-out:
-	mutex_unlock(&priv->reg_mutex);
-	return ret;
-}
-
-static int qca8386_port_vlan_filtering(struct dsa_switch *ds, int port,
-				       bool vlan_filtering,
-				       struct netlink_ext_ack *extack)
-{
-	struct qca8386_priv *priv = ds->priv;
-
-	if (rx_vlan_rss && vlan_filtering) {
-		NL_SET_ERR_MSG_MOD(extack,
-				   "Disable qca8386.rx_vlan_rss to use 802.1Q VLAN filtering");
-		return -EOPNOTSUPP;
-	}
-
-	return qca8386_rmw(priv, QCA8386_PORT_LOOKUP_CTRL(port),
-			   QCA8386_PORT_LOOKUP_VLAN_MODE_MASK,
-			   vlan_filtering ? QCA8386_PORT_LOOKUP_VLAN_MODE_SECURE
-					  : QCA8386_PORT_LOOKUP_VLAN_MODE_NONE);
-}
-
-static int qca8386_port_vlan_add(struct dsa_switch *ds, int port,
-				 const struct switchdev_obj_port_vlan *vlan,
-				 struct netlink_ext_ack *extack)
-{
-	bool untagged = vlan->flags & BRIDGE_VLAN_INFO_UNTAGGED;
-	bool pvid = vlan->flags & BRIDGE_VLAN_INFO_PVID;
-	struct qca8386_priv *priv = ds->priv;
-	int ret;
-
-	if (rx_vlan_rss)
-		return 0;
-
-	ret = qca8386_vlan_add(priv, port, vlan->vid, untagged);
-	if (ret) {
-		dev_err(priv->dev, "failed to add VLAN %u to port %d (%d)\n",
-			vlan->vid, port, ret);
-		return ret;
-	}
-
-	if (pvid) {
-		ret = qca8386_rmw(priv, QCA8386_EGRESS_VLAN(port),
-				  QCA8386_EGREES_VLAN_PORT_MASK(port),
-				  QCA8386_EGREES_VLAN_PORT(port, vlan->vid));
-		if (ret)
-			return ret;
-
-		ret = qca8386_write(priv, QCA8386_REG_PORT_VLAN_CTRL0(port),
-				    QCA8386_PORT_VLAN_CVID(vlan->vid) |
-				    QCA8386_PORT_VLAN_SVID(vlan->vid));
-	}
-
-	return ret;
-}
-
-static int qca8386_port_vlan_del(struct dsa_switch *ds, int port,
-				 const struct switchdev_obj_port_vlan *vlan)
-{
-	struct qca8386_priv *priv = ds->priv;
-	int ret;
-
-	if (rx_vlan_rss)
-		return 0;
-
-	ret = qca8386_vlan_del(priv, port, vlan->vid);
-	if (ret)
-		dev_err(priv->dev, "failed to delete VLAN %u from port %d (%d)\n",
-			vlan->vid, port, ret);
-
-	return ret;
 }
 
 static void qca8386_phylink_get_caps(struct dsa_switch *ds, int port,
@@ -1217,9 +1063,6 @@ static const struct dsa_switch_ops qca8386_switch_ops = {
 	.port_stp_state_set	= qca8386_port_stp_state_set,
 	.port_bridge_join	= qca8386_port_bridge_join,
 	.port_bridge_leave	= qca8386_port_bridge_leave,
-	.port_vlan_filtering	= qca8386_port_vlan_filtering,
-	.port_vlan_add		= qca8386_port_vlan_add,
-	.port_vlan_del		= qca8386_port_vlan_del,
 };
 
 static int qca8386_sw_probe(struct mdio_device *mdiodev)

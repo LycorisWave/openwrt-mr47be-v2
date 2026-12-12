@@ -1,0 +1,32 @@
+--- a/drivers/net/ethernet/qualcomm/ppe/ppe_port.c
++++ b/drivers/net/ethernet/qualcomm/ppe/ppe_port.c
+@@ -6,6 +6,7 @@
+ /* PPE Port MAC initialization and PPE port MAC functions. */
+ 
+ #include <linux/clk.h>
++#include <linux/if_vlan.h>
+ #include <linux/of.h>
+ #include <linux/of_net.h>
+ #include <linux/pcs/pcs-qcom-ipq9574.h>
+@@ -602,8 +603,8 @@
+ 	int port = ppe_port->port_id;
+ 	int ret;
+ 
+-	/* The max frame size should be MTU added by ETH_HLEN in PPE. */
+-	maxframe_size += ETH_HLEN;
++	/* Include Ethernet header and up to two VLAN tags (QinQ/802.1Q) in PPE. */
++	maxframe_size += ETH_HLEN + 2 * VLAN_HLEN;
+ 
+ 	/* MAC takes cover the FCS for the calculation of frame size. */
+ 	if (maxframe_size > PPE_PORT_MAC_MAX_FRAME_SIZE - ETH_FCS_LEN)
+--- a/drivers/net/ethernet/qualcomm/ppe/edma_port.c
++++ b/drivers/net/ethernet/qualcomm/ppe/edma_port.c
+@@ -317,7 +317,7 @@
+ 	if (ret)
+ 		return ret;
+ 
+-	if (ppe_port_set_mac_address(port_priv->ppe_port, (u8 *)addr)) {
++	if (ppe_port_set_mac_address(port_priv->ppe_port, addr->sa_data)) {
+ 		netdev_err(netdev, "set mac address failed for dev: %s\n", netdev->name);
+ 		return -EINVAL;
+ 	}

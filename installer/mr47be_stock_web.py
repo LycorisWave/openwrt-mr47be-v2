@@ -749,7 +749,7 @@ class MercusysWebClient:
         )
 
 
-        if not resp.get("success") and not self.use_https and self.seq > 0 and resp.get("errorcode") != "login failed":
+        if not resp.get("success") and not self.use_https and self.seq > 0 and resp.get("errorcode") not in ("login failed", "no such callback"):
 
             alt_hash = (
 
@@ -772,6 +772,25 @@ class MercusysWebClient:
                 encrypt=True,
 
                 with_aes_key=True,
+
+            )
+
+
+        if not resp.get("success") and resp.get("errorcode") == "no such callback":
+
+            self._log("GDPR envelope returned 'no such callback'; retrying plain login.")
+
+            self.features.discard("gdpr")
+
+            self.seq = 0
+
+            resp = self._api(
+
+                endpoint,
+
+                {"operation": "login", "password": enc_pwd, "confirm": "true"},
+
+                encrypt=False,
 
             )
 

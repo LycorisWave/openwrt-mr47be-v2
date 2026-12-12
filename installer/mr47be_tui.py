@@ -1,5 +1,7 @@
 import ctypes
 
+import os
+
 import queue
 
 import re
@@ -413,45 +415,83 @@ class ConsoleTUI:
 
             tty.setraw(fd)
 
-            ch = sys.stdin.read(1)
+            raw = os.read(fd, 1)
 
-            if ch == "\x03":
+            if not raw:
+
+                return ""
+
+            if raw == b"\x03":
 
                 return "CTRL_C"
 
-            if ch in ("\r", "\n"):
+            if raw in (b"\r", b"\n"):
 
                 return "ENTER"
 
-            if ch in ("\x7f", "\x08"):
+            if raw in (b"\x7f", b"\x08"):
 
                 return "BACKSPACE"
 
-            if ch == "\x1b":
+            if raw == b"\x1b":
 
-                if select.select([sys.stdin], [], [], 0.04)[0]:
+                if select.select([fd], [], [], 0.06)[0]:
 
-                    seq = sys.stdin.read(2)
+                    b2 = os.read(fd, 1)
 
-                    if seq == "[A":
+                    if b2 in (b"[", b"O") and select.select([fd], [], [], 0.06)[0]:
 
-                        return "UP"
+                        b3 = os.read(fd, 1)
 
-                    if seq == "[B":
 
-                        return "DOWN"
+                        while b3 and b3 not in (b"A", b"B", b"C", b"D", b"~", b"H", b"F") and select.select([fd], [], [], 0.02)[0]:
 
-                    if seq == "[C":
+                            b3 = os.read(fd, 1)
 
-                        return "RIGHT"
+                        if b3 == b"A":
 
-                    if seq == "[D":
+                            return "UP"
 
-                        return "LEFT"
+                        if b3 == b"B":
+
+                            return "DOWN"
+
+                        if b3 == b"C":
+
+                            return "RIGHT"
+
+                        if b3 == b"D":
+
+                            return "LEFT"
+
+                        return ""
+
+                    return ""
 
                 return "ESC"
 
-            return ch
+
+            first = raw[0]
+
+            need = 0
+
+            if (first & 0xE0) == 0xC0:
+
+                need = 1
+
+            elif (first & 0xF0) == 0xE0:
+
+                need = 2
+
+            elif (first & 0xF8) == 0xF0:
+
+                need = 3
+
+            if need and select.select([fd], [], [], 0.05)[0]:
+
+                raw += os.read(fd, need)
+
+            return raw.decode("utf-8", errors="ignore")
 
         finally:
 
@@ -480,9 +520,13 @@ class ConsoleTUI:
 
             try:
 
-                while select.select([sys.stdin], [], [], 0)[0]:
+                fd = sys.stdin.fileno()
 
-                    sys.stdin.read(1)
+                while select.select([fd], [], [], 0)[0]:
+
+                    if not os.read(fd, 1024):
+
+                        break
 
             except Exception:
 

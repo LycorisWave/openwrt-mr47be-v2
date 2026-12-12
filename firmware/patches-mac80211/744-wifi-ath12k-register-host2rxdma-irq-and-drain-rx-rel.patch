@@ -1,0 +1,41 @@
+--- a/drivers/net/wireless/ath/ath12k/ahb.c
++++ b/drivers/net/wireless/ath/ath12k/ahb.c
+@@ -716,6 +716,11 @@
+ 			    num_irq < ATH12K_EXT_IRQ_NUM_MAX)
+ 				irq_grp->irqs[num_irq++] =
+ 					rxdma2host_monitor_destination_mac1;
++
++			if (ring_mask->host2rxdma[i] & BIT(j) &&
++			    num_irq < ATH12K_EXT_IRQ_NUM_MAX)
++				irq_grp->irqs[num_irq++] =
++					host2rxdma_host_buf_ring_mac1 - j;
+ 		}
+ 
+ 		irq_grp->num_irq = num_irq;
+--- a/drivers/net/wireless/ath/ath12k/wifi7/dp.c
++++ b/drivers/net/wireless/ath/ath12k/wifi7/dp.c
+@@ -57,6 +57,24 @@
+ 		tot_work_done += work_done;
+ 		if (budget <= 0)
+ 			goto done;
++
++		if (dp->ab->hif.bus == ATH12K_BUS_AHB &&
++		    !dp->hw_params->ring_mask->rx_wbm_rel[grp_id]) {
++			struct hal_srng *rel_srng =
++				&dp->hal->srng_list[dp->rx_rel_ring.ring_id];
++
++			if (rel_srng->initialized &&
++			    rel_srng->u.dst_ring.hp_addr &&
++			    READ_ONCE(*rel_srng->u.dst_ring.hp_addr) !=
++			    READ_ONCE(rel_srng->u.dst_ring.tp)) {
++				work_done = ath12k_wifi7_dp_rx_process_wbm_err(dp, napi,
++									       budget);
++				budget -= work_done;
++				tot_work_done += work_done;
++				if (budget <= 0)
++					goto done;
++			}
++		}
+ 	}
+ 
+ 	if (dp->hw_params->ring_mask->rx_mon_status[grp_id]) {

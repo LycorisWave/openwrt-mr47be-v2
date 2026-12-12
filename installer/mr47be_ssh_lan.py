@@ -172,58 +172,107 @@ class LanSshSession:
         )
 
 
-        env = os.environ.copy()
+        def _try_auth(use_pubkey, use_password):
 
-        auth_opts = self._base_options(batch=bool(key_path), identity=key_path, timeout=12)
+            env = os.environ.copy()
 
-        if not key_path:
+            auth_opts = self._base_options(batch=(use_pubkey and not use_password), identity=key_path, timeout=12)
 
-            auth_opts += [
+            if use_pubkey and not use_password:
 
-                "-o", "PubkeyAuthentication=no",
+                auth_opts += [
 
-                "-o", "NumberOfPasswordPrompts=1",
+                    "-o", "PreferredAuthentications=publickey,none",
 
-                "-o", "PreferredAuthentications=password,keyboard-interactive,none",
+                ]
 
-            ]
+            elif use_password:
 
-            askpass, secret = _make_askpass(self.tempdir, password)
+                auth_opts += [
 
-            self._askpass_files = [askpass, secret]
+                    "-o", "PubkeyAuthentication=no",
 
-            env["SSH_ASKPASS"] = str(askpass)
+                    "-o", "NumberOfPasswordPrompts=1",
 
-            env["SSH_ASKPASS_REQUIRE"] = "force"
+                    "-o", "PreferredAuthentications=password,keyboard-interactive,none",
 
-            env["DISPLAY"] = env.get("DISPLAY") or "mr47be:0"
+                ]
+
+                askpass, secret = _make_askpass(self.tempdir, password)
+
+                self._askpass_files = [askpass, secret]
+
+                env["SSH_ASKPASS"] = str(askpass)
+
+                env["SSH_ASKPASS_REQUIRE"] = "force"
+
+                env["DISPLAY"] = env.get("DISPLAY") or "mr47be:0"
 
 
-        cmd = [engine.ssh_tool("ssh"), *auth_opts, f"{self.username}@{self.host}", install_cmd]
+            cmd = [engine.ssh_tool("ssh"), *auth_opts, f"{self.username}@{self.host}", install_cmd]
+
+            kwargs = {"env": env, "stdin": subprocess.DEVNULL, "capture_output": True, "text": True, "timeout": 25}
+
+            if os.name != "nt" and use_password:
+
+                kwargs["start_new_session"] = True
+
+            res = subprocess.run(cmd, **kwargs)
+
+            self._cleanup_askpass()
+
+            return res
+
 
         self._log(f"Connecting to {self.username}@{self.host}:{self.port}...")
 
-        res = subprocess.run(cmd, env=env, stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=25)
+        if key_path:
 
-        self._cleanup_askpass()
+            attempts = [(True, False)]
 
-        if res.returncode != 0 or "MR47BE_SSH_OK" not in res.stdout:
+        elif password == "":
 
-            stderr = (res.stderr or res.stdout or "").strip()
+            attempts = [(True, False), (False, True)]
 
-            self._log(f"Initial SSH auth failed (rc={res.returncode}): {stderr}")
+        else:
+
+            attempts = [(False, True), (True, False)]
+
+
+        res = None
+
+        for use_pub, use_pwd in attempts:
+
+            res = _try_auth(use_pub, use_pwd)
+
+            if res.returncode == 0 and "MR47BE_SSH_OK" in res.stdout:
+
+                break
+
+            stderr_try = (res.stderr or res.stdout or "").strip()
+
+            if "Connection refused" in stderr_try or "timed out" in stderr_try or "unreachable" in stderr_try.lower():
+
+                break
+
+
+        if res is None or res.returncode != 0 or "MR47BE_SSH_OK" not in res.stdout:
+
+            stderr = ((res.stderr or res.stdout or "") if res else "").strip()
+
+            self._log(f"Initial SSH auth failed (rc={res.returncode if res else -1}): {stderr}")
 
             self.close()
 
             if "Permission denied" in stderr or "Authentication" in stderr:
 
-                raise LanSshError("Authentication failed (wrong username or password).")
+                raise LanSshError("Authentication failed (wrong username/password or SSH key not accepted).")
 
             if "Connection refused" in stderr or "timed out" in stderr or "unreachable" in stderr.lower():
 
                 raise LanSshError(f"SSH port {self.port} on {self.host} is unreachable.")
 
-            raise LanSshError(f"SSH connection failed: {stderr or f'exit code {res.returncode}'}")
+            raise LanSshError(f"SSH connection failed: {stderr or f'exit code {res.returncode if res else -1}'}")
 
 
         self.key_installed = True
