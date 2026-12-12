@@ -176,8 +176,11 @@ const methods = {
 				for (let w in wiphy_dump())
 					wiphys[`${w.wiphy}`] = w;
 
+			const res = build_status({ uci, wstatus, ifaces, stations, hostapd, wiphys, radios });
+			ubus?.disconnect();
+
 			return {
-				interfaces: build_status({ uci, wstatus, ifaces, stations, hostapd, wiphys, radios })
+				interfaces: res
 			};
 		}
 	},

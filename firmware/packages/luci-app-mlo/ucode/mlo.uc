@@ -166,10 +166,10 @@ export function decode_reg(reg) {
 
 		wiphy_specific: reg.wiphy != null,
 		rules: map(reg.reg_rules ?? [], (r) => ({
-			start: r.freq_range_start / 1000,
-			end: r.freq_range_end / 1000,
-			max_bw: r.freq_range_max_bw / 1000,
-			max_eirp: (r.power_rule_max_eirp != null) ? r.power_rule_max_eirp / 100 : null,
+			start: (type(r.freq_range_start) == 'int') ? r.freq_range_start / 1000 : null,
+			end: (type(r.freq_range_end) == 'int') ? r.freq_range_end / 1000 : null,
+			max_bw: (type(r.freq_range_max_bw) == 'int') ? r.freq_range_max_bw / 1000 : null,
+			max_eirp: (type(r.power_rule_max_eirp) == 'int') ? r.power_rule_max_eirp / 100 : null,
 			cac_time: r.dfs_cac_time ?? null,
 			flags: reg_rule_flags(r.reg_rule_flags)
 		}))
@@ -294,7 +294,7 @@ export function match_phy(dev, sysfs) {
 			let devpath = sysfs[p].device ?? '';
 			return length(devpath) >= length(parts[0]) && substr(devpath, -length(parts[0])) == parts[0];
 		});
-		let hit = hits[+(parts[1] ?? 0)];
+		let hit = hits[(parts[1] != null && match(`${parts[1]}`, /^[0-9]+$/)) ? int(parts[1]) : 0];
 
 		if (hit)
 			return hit;
@@ -330,7 +330,7 @@ export function radio_map(uci, sysfs) {
 		rv[dev['.name']] = {
 			phy,
 			wiphy: phy ? (sysfs[phy].index ?? null) : null,
-			radio: (dev.radio != null && dev.radio != '') ? +dev.radio : null,
+			radio: (dev.radio != null && match(`${dev.radio}`, /^[0-9]+$/)) ? int(dev.radio) : null,
 			band: dev.band ?? null
 		};
 	}

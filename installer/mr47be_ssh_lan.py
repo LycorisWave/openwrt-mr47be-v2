@@ -406,6 +406,7 @@ class LanSshSession:
                         self.trace.advance(phase, sent)
 
             proc.stdin.close()
+            proc.stdin = None
 
             _, err = proc.communicate(timeout=120)
 
