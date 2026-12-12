@@ -1,0 +1,324 @@
+--- a/drivers/net/wireless/ath/ath12k/dp_tx.h
++++ b/drivers/net/wireless/ath/ath12k/dp_tx.h
+@@ -28,8 +28,9 @@
+ 				u8 pool_id);
+ struct ath12k_tx_desc_info *ath12k_dp_tx_assign_buffer(struct ath12k_dp *dp,
+ 						       u8 pool_id);
+-void ath12k_dp_tx_free_txskb(struct ieee80211_hw *hw, struct ieee80211_vif *vif,
+-			     struct sk_buff *skb);
++struct ieee80211_sta *ath12k_dp_tx_free_txskb(struct ieee80211_hw *hw,
++					      struct ieee80211_vif *vif,
++					      struct sk_buff *skb);
+ void ath12k_dp_tx_free_txbuf(struct ath12k_dp *dp,
+ 			     struct dp_tx_ring *tx_ring,
+ 			     struct ath12k_tx_desc_params *desc_params);
+--- a/drivers/net/wireless/ath/ath12k/dp_tx.c
++++ b/drivers/net/wireless/ath/ath12k/dp_tx.c
+@@ -237,13 +237,15 @@
+  * The caller passes the vif: by the time a completed frame is dropped, its
+  * ath12k_skb_cb has been wiped together with the tx status area it lives in.
+  */
+-void ath12k_dp_tx_free_txskb(struct ieee80211_hw *hw, struct ieee80211_vif *vif,
+-			     struct sk_buff *skb)
++struct ieee80211_sta *ath12k_dp_tx_free_txskb(struct ieee80211_hw *hw,
++					      struct ieee80211_vif *vif,
++					      struct sk_buff *skb)
+ {
+ 	struct ieee80211_tx_status status = { .skb = skb };
+ 
+ 	if (ath12k_aql && vif &&
+-	    (IEEE80211_SKB_CB(skb)->flags & IEEE80211_TX_CTL_HW_80211_ENCAP)) {
++	    (IEEE80211_SKB_CB(skb)->flags & IEEE80211_TX_CTL_HW_80211_ENCAP) &&
++	    skb->len >= sizeof(struct ethhdr)) {
+ 		struct ethhdr *eth = (struct ethhdr *)skb->data;
+ 
+ 		rcu_read_lock();
+@@ -251,12 +253,19 @@
+ 		if (status.sta) {
+ 			ieee80211_tx_status_ext(hw, &status);
+ 			rcu_read_unlock();
+-			return;
++			return status.sta;
+ 		}
+ 		rcu_read_unlock();
++	} else if (ath12k_aql && vif && skb->len >= 10) {
++		struct ieee80211_hdr *hdr = (struct ieee80211_hdr *)skb->data;
++
++		rcu_read_lock();
++		status.sta = ieee80211_find_sta(vif, hdr->addr1);
++		rcu_read_unlock();
+ 	}
+ 
+ 	ieee80211_free_txskb(hw, skb);
++	return status.sta;
+ }
+ EXPORT_SYMBOL(ath12k_dp_tx_free_txskb);
+ 
+--- a/drivers/net/wireless/ath/ath12k/wifi7/dp_tx.c
++++ b/drivers/net/wireless/ath/ath12k/wifi7/dp_tx.c
+@@ -472,12 +472,94 @@
+ 	return ret;
+ }
+ 
++#define ATH12K_WIFI7_MAX_WAKE_QUEUES 8
++
++struct ath12k_wifi7_tx_wake_entry {
++	struct ieee80211_hw *hw;
++	struct ieee80211_txq *txq;
++	u8 ac;
++};
++
++struct ath12k_wifi7_tx_wake {
++	struct ath12k_wifi7_tx_wake_entry entries[ATH12K_WIFI7_MAX_WAKE_QUEUES];
++	u8 count;
++};
++
++static void ath12k_wifi7_dp_tx_note_wake(struct ath12k_wifi7_tx_wake *wake,
++					 struct ieee80211_hw *hw,
++					 struct ieee80211_sta *sta, u16 ac)
++{
++	static const u8 ac_tid[IEEE80211_NUM_ACS] = {
++		[IEEE80211_AC_VO] = 6,
++		[IEEE80211_AC_VI] = 5,
++		[IEEE80211_AC_BE] = 0,
++		[IEEE80211_AC_BK] = 1,
++	};
++	struct ieee80211_txq *txq;
++	u8 i;
++
++	if (!ath12k_aql || !wake || !hw || !sta || ac >= IEEE80211_NUM_ACS ||
++	    ath12k_sta_to_ahsta(sta)->state != IEEE80211_STA_AUTHORIZED)
++		return;
++
++	txq = sta->txq[ac_tid[ac]];
++	if (!txq)
++		return;
++
++	for (i = 0; i < wake->count; i++) {
++		if (wake->entries[i].hw == hw && wake->entries[i].ac == ac)
++			return;
++	}
++
++	if (wake->count < ARRAY_SIZE(wake->entries)) {
++		wake->entries[wake->count].hw = hw;
++		wake->entries[wake->count].txq = txq;
++		wake->entries[wake->count].ac = ac;
++		wake->count++;
++	}
++}
++
++static void ath12k_wifi7_dp_tx_note_drop(struct ath12k_dp *dp,
++					 struct ath12k_tx_desc_params *desc_params,
++					 struct ath12k_wifi7_tx_wake *wake)
++{
++	struct sk_buff *msdu = desc_params->skb;
++	struct ieee80211_vif *vif = ATH12K_SKB_CB(msdu)->vif;
++	struct ath12k_pdev_dp *dp_pdev;
++	struct ieee80211_sta *sta;
++	const u8 *addr;
++	u8 pdev_id;
++
++	if (!ath12k_aql || !vif)
++		return;
++
++	if (IEEE80211_SKB_CB(msdu)->flags & IEEE80211_TX_CTL_HW_80211_ENCAP) {
++		if (msdu->len < sizeof(struct ethhdr))
++			return;
++		addr = ((struct ethhdr *)msdu->data)->h_dest;
++	} else if (msdu->len >= 10) {
++		addr = ((struct ieee80211_hdr *)msdu->data)->addr1;
++	} else {
++		return;
++	}
++
++	pdev_id = ath12k_hw_mac_id_to_pdev_id(dp->hw_params, desc_params->mac_id);
++	dp_pdev = ath12k_dp_to_pdev_dp(dp, pdev_id);
++	if (!dp_pdev)
++		return;
++
++	sta = ieee80211_find_sta(vif, addr);
++	ath12k_wifi7_dp_tx_note_wake(wake, ath12k_pdev_dp_to_hw(dp_pdev), sta,
++				     skb_get_queue_mapping(msdu));
++}
++
+ static void
+ ath12k_dp_tx_htt_tx_complete_buf(struct ath12k_dp *dp,
+ 				 struct ath12k_tx_desc_params *desc_params,
+ 				 struct dp_tx_ring *tx_ring,
+ 				 struct ath12k_dp_htt_wbm_tx_status *ts,
+-				 u16 peer_id)
++				 u16 peer_id,
++				 struct ath12k_wifi7_tx_wake *wake)
+ {
+ 	struct ath12k_base *ab = dp->ab;
+ 	struct ieee80211_tx_info *info;
+@@ -490,6 +572,8 @@
+ 	struct ieee80211_tx_status status = {};
+ 	struct ath12k_dp_link_peer *peer;
+ 	struct ath12k_pdev_dp *dp_pdev;
++	struct ieee80211_sta *sta;
++	u16 ac = skb_get_queue_mapping(msdu);
+ 	u8 pdev_id;
+ 
+ 	skb_cb = ATH12K_SKB_CB(msdu);
+@@ -555,7 +639,8 @@
+ 	if (!peer || !peer->sta) {
+ 		ath12k_dbg(ab, ATH12K_DBG_DATA,
+ 			   "dp_tx: failed to find the peer with peer_id %d\n", peer_id);
+-		ath12k_dp_tx_free_txskb(ath12k_pdev_dp_to_hw(dp_pdev), vif, msdu);
++		sta = ath12k_dp_tx_free_txskb(ath12k_pdev_dp_to_hw(dp_pdev), vif, msdu);
++		ath12k_wifi7_dp_tx_note_wake(wake, ath12k_pdev_dp_to_hw(dp_pdev), sta, ac);
+ 		goto exit;
+ 	} else {
+ 		status.sta = peer->sta;
+@@ -563,6 +648,7 @@
+ 
+ 	status.info = info;
+ 	status.skb = msdu;
++	ath12k_wifi7_dp_tx_note_wake(wake, ath12k_pdev_dp_to_hw(dp_pdev), peer->sta, ac);
+ 	ieee80211_tx_status_ext(ath12k_pdev_dp_to_hw(dp_pdev), &status);
+ exit:
+ 	rcu_read_unlock();
+@@ -571,7 +657,8 @@
+ static void
+ ath12k_dp_tx_process_htt_tx_complete(struct ath12k_dp *dp, void *desc,
+ 				     struct dp_tx_ring *tx_ring,
+-				     struct ath12k_tx_desc_params *desc_params)
++				     struct ath12k_tx_desc_params *desc_params,
++				     struct ath12k_wifi7_tx_wake *wake)
+ {
+ 	struct htt_tx_wbm_completion *status_desc;
+ 	struct ath12k_dp_htt_wbm_tx_status ts = {};
+@@ -596,13 +683,15 @@
+ 		peer_id = le32_get_bits(((struct hal_wbm_completion_ring_tx *)desc)->
+ 				info3, HAL_WBM_COMPL_TX_INFO3_PEER_ID);
+ 
+-		ath12k_dp_tx_htt_tx_complete_buf(dp, desc_params, tx_ring, &ts, peer_id);
++		ath12k_dp_tx_htt_tx_complete_buf(dp, desc_params, tx_ring, &ts, peer_id,
++						 wake);
+ 		break;
+ 	case HAL_WBM_REL_HTT_TX_COMP_STATUS_DROP:
+ 	case HAL_WBM_REL_HTT_TX_COMP_STATUS_TTL:
+ 	case HAL_WBM_REL_HTT_TX_COMP_STATUS_REINJ:
+ 	case HAL_WBM_REL_HTT_TX_COMP_STATUS_INSPECT:
+ 	case HAL_WBM_REL_HTT_TX_COMP_STATUS_VDEVID_MISMATCH:
++		ath12k_wifi7_dp_tx_note_drop(dp, desc_params, wake);
+ 		ath12k_dp_tx_free_txbuf(dp, tx_ring, desc_params);
+ 		break;
+ 	case HAL_WBM_REL_HTT_TX_COMP_STATUS_MEC_NOTIFY:
+@@ -741,8 +830,7 @@
+ 					     struct ath12k_tx_desc_params *desc_params,
+ 					     struct hal_tx_status *ts,
+ 					     int ring,
+-					     unsigned long *wake_acs,
+-					     struct ieee80211_sta **wake_sta)
++					     struct ath12k_wifi7_tx_wake *wake)
+ {
+ 	struct ath12k_dp *dp = dp_pdev->dp;
+ 	struct ath12k_base *ab = dp->ab;
+@@ -756,7 +844,9 @@
+ 	struct ieee80211_tx_status status = {};
+ 	struct ieee80211_rate_status status_rate = {};
+ 	struct ath12k_dp_link_peer *peer;
++	struct ieee80211_sta *sta;
+ 	struct rate_info rate;
++	u16 ac = skb_get_queue_mapping(msdu);
+ 
+ 	if (WARN_ON_ONCE(ts->buf_rel_source != HAL_WBM_REL_SRC_MODULE_TQM)) {
+ 		/* Must not happen */
+@@ -835,7 +925,8 @@
+ 		 * hence drop the frame; do not update the status of frame to
+ 		 * the upper laye
+ 		 */
+-		ath12k_dp_tx_free_txskb(ath12k_pdev_dp_to_hw(dp_pdev), vif, msdu);
++		sta = ath12k_dp_tx_free_txskb(ath12k_pdev_dp_to_hw(dp_pdev), vif, msdu);
++		ath12k_wifi7_dp_tx_note_wake(wake, ath12k_pdev_dp_to_hw(dp_pdev), sta, ac);
+ 		goto exit;
+ 	default:
+ 		ath12k_dbg(ab, ATH12K_DBG_DP_TX, "tx frame is not acked status %d\n",
+@@ -855,7 +946,8 @@
+ 		ath12k_err(ab,
+ 			   "dp_tx: failed to find the peer with peer_id %d\n",
+ 			   ts->peer_id);
+-		ath12k_dp_tx_free_txskb(ath12k_pdev_dp_to_hw(dp_pdev), vif, msdu);
++		sta = ath12k_dp_tx_free_txskb(ath12k_pdev_dp_to_hw(dp_pdev), vif, msdu);
++		ath12k_wifi7_dp_tx_note_wake(wake, ath12k_pdev_dp_to_hw(dp_pdev), sta, ac);
+ 		goto exit;
+ 	}
+ 
+@@ -874,15 +966,7 @@
+ 		status.n_rates = 1;
+ 	}
+ 
+-	/* Only for a station in full service: once mac80211 starts taking it
+-	 * down, pushing more of its queue into the firmware would feed a
+-	 * peer that is being deleted.
+-	 */
+-	if (ath12k_aql && skb_get_queue_mapping(msdu) < IEEE80211_NUM_ACS &&
+-	    ath12k_sta_to_ahsta(peer->sta)->state == IEEE80211_STA_AUTHORIZED) {
+-		__set_bit(skb_get_queue_mapping(msdu), wake_acs);
+-		*wake_sta = peer->sta;
+-	}
++	ath12k_wifi7_dp_tx_note_wake(wake, ath12k_pdev_dp_to_hw(dp_pdev), peer->sta, ac);
+ 
+ 	ieee80211_tx_status_ext(ath12k_pdev_dp_to_hw(dp_pdev), &status);
+ 
+@@ -942,9 +1026,7 @@
+ 	u64 desc_va;
+ 	enum hal_wbm_rel_src_module buf_rel_source;
+ 	enum hal_wbm_tqm_rel_reason rel_status;
+-	struct ieee80211_sta *wake_sta = NULL;
+-	struct ieee80211_hw *wake_hw = NULL;
+-	unsigned long wake_acs = 0;
++	struct ath12k_wifi7_tx_wake wake = {};
+ 
+ 	spin_lock_bh(&status_ring->lock);
+ 
+@@ -1030,7 +1112,8 @@
+ 		ath12k_dp_tx_release_txbuf(dp, tx_desc, tx_desc->pool_id);
+ 		if (ts.buf_rel_source == HAL_WBM_REL_SRC_MODULE_FW) {
+ 			ath12k_dp_tx_process_htt_tx_complete(dp, (void *)tx_status,
+-							     tx_ring, &desc_params);
++							     tx_ring, &desc_params,
++							     &wake);
+ 			continue;
+ 		}
+ 
+@@ -1048,31 +1131,17 @@
+ 			wake_up(&dp_pdev->tx_empty_waitq);
+ 
+ 		ath12k_wifi7_dp_tx_complete_msdu(dp_pdev, &desc_params, &ts,
+-						 tx_ring->tcl_data_ring_id,
+-						 &wake_acs, &wake_sta);
+-		if (wake_sta)
+-			wake_hw = ath12k_pdev_dp_to_hw(dp_pdev);
++						 tx_ring->tcl_data_ring_id, &wake);
+ 		rcu_read_unlock();
+ 	}
+ 
+-	if (wake_sta) {
+-		static const u8 ac_tid[IEEE80211_NUM_ACS] = {
+-			[IEEE80211_AC_VO] = 6,
+-			[IEEE80211_AC_VI] = 5,
+-			[IEEE80211_AC_BE] = 0,
+-			[IEEE80211_AC_BK] = 1,
+-		};
+-		unsigned int ac;
+-
+-		/* Airtime was just returned: let mac80211 hand over what the
+-		 * airtime queue limit was holding back. Nothing else does
+-		 * that until the next packet is queued.
+-		 */
++	if (wake.count) {
++		u8 i;
++
+ 		local_bh_disable();
+-		for_each_set_bit(ac, &wake_acs, IEEE80211_NUM_ACS)
+-			if (wake_sta->txq[ac_tid[ac]])
+-				ieee80211_handle_wake_tx_queue(wake_hw,
+-							       wake_sta->txq[ac_tid[ac]]);
++		for (i = 0; i < wake.count; i++)
++			ieee80211_handle_wake_tx_queue(wake.entries[i].hw,
++						       wake.entries[i].txq);
+ 		local_bh_enable();
+ 	}

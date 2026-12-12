@@ -1,0 +1,40 @@
+--- a/drivers/net/wireless/ath/ath12k/ahb.c
++++ b/drivers/net/wireless/ath/ath12k/ahb.c
+@@ -635,10 +635,8 @@ static int ath12k_ahb_ext_grp_napi_poll(
+ 	int work_done;
+ 
+ 	work_done = ath12k_dp_service_srng(dp, irq_grp, budget);
+-	if (work_done < budget) {
+-		napi_complete_done(napi, work_done);
++	if (work_done < budget && napi_complete_done(napi, work_done))
+ 		ath12k_ahb_ext_grp_enable(irq_grp);
+-	}
+ 
+ 	if (work_done > budget)
+ 		work_done = budget;
+@@ -653,9 +651,10 @@ static irqreturn_t ath12k_ahb_ext_inter
+ 	/* last interrupt received for this group */
+ 	irq_grp->timestamp = jiffies;
+ 
+-	ath12k_ahb_ext_grp_disable(irq_grp);
+-
+-	napi_schedule(&irq_grp->napi);
++	if (napi_schedule_prep(&irq_grp->napi)) {
++		ath12k_ahb_ext_grp_disable(irq_grp);
++		__napi_schedule(&irq_grp->napi);
++	}
+ 
+ 	return IRQ_HANDLED;
+ }
+@@ -725,6 +724,11 @@ static int ath12k_ahb_config_ext_irq(st
+ 
+ 			irq = platform_get_irq_byname(ab->pdev,
+ 						      irq_name[irq_idx]);
++			if (irq < 0) {
++				ath12k_err(ab, "failed to get irq %s: %d\n",
++					   irq_name[irq_idx], irq);
++				return irq;
++			}
+ 			ab->irq_num[irq_idx] = irq;
+ 			irq_set_status_flags(irq, IRQ_NOAUTOEN | IRQ_DISABLE_UNLAZY);
+ 			ret = devm_request_irq(ab->dev, irq,

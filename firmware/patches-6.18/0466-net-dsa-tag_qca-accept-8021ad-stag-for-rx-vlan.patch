@@ -1,0 +1,11 @@
+--- a/net/dsa/tag_qca.c
++++ b/net/dsa/tag_qca.c
+@@ -50,7 +50,7 @@
+ 		return NULL;
+ 
+ 	phdr = dsa_etype_header_pos_rx(skb);
+-	if (unlikely(*phdr != htons(ETH_P_8021Q)))
++	if (unlikely(*phdr != htons(ETH_P_8021Q) && *phdr != htons(ETH_P_8021AD)))
+ 		return NULL;
+ 
+ 	vid = ntohs(*(phdr + 1)) & VLAN_VID_MASK;
