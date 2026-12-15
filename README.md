@@ -200,8 +200,6 @@ SPI-NAND объёмом 128 МиБ разбит заводским `0:mibib` н�
 | `J52` | **5 ГГц** | Чёрный (длинный) | Задняя 3 (у LAN / DC) |
 | `J51` | **5 ГГц** | Чёрный (короткий) | Левый торец (сторона WAN) |
 
-![Схема соответствия антенн на корпусе разъёмам J21–J62](./docs/img/hw/07b-antennas-housing-diagram.png)
-
 ![Схема 6 антенн на корпусе (2.4 / 5 / 6 ГГц и разъёмы J21..J62)](./docs/img/hw/07b-antennas-housing-diagram.png)
 
 ![Карта подключения 6 антенн](./docs/img/hw/07-antennas-map.jpg)
@@ -224,20 +222,111 @@ SPI-NAND объёмом 128 МиБ разбит заводским `0:mibib` н�
 
 ## Сборка из исходников
 
-Сборка выполняется в Linux / WSL2 (Ubuntu/Debian) из дерева OpenWrt (ядро `6.18.67`, target `qualcommbe/ipq53xx`, профиль `mercusys_mr47be-v2`):
+Сборка выполняется в Linux или WSL2 (Ubuntu / Debian) на базе дерева OpenWrt `perceival/openwrt-flint3` (коммит `b442595547`, ядро `6.18.67`, target `qualcommbe/ipq53xx`, профиль `mercusys_mr47be-v2`).
+
+### 1. Установка зависимостей (Debian / Ubuntu)
+
+```bash
+sudo apt update
+sudo apt install -y build-essential clang flex bison g++ gawk gcc-multilib \
+  gettext git libncurses-dev libssl-dev python3-setuptools rsync swig \
+  unzip zlib1g-dev file wget
+```
+
+### 2. Клонирование базового дерева и этого репозитория
+
+```bash
+git clone https://github.com/perceival/openwrt-flint3.git
+git clone https://github.com/LycorisWave/openwrt-mr47be-v2.git
+
+cd openwrt-flint3
+git checkout b442595547
+
+./scripts/feeds update -a
+./scripts/feeds install -a
+```
+
+### 3. Перенос файлов из `firmware/` в дерево OpenWrt
+
+Из каталога `openwrt-flint3` скопируйте файлы проекта (`SRC=../openwrt-mr47be-v2/firmware`):
+
+```bash
+SRC=../openwrt-mr47be-v2/firmware
+
+cp "$SRC/dts/ipq5332-mr47be-v2.dts"              target/linux/qualcommbe/dts/
+cp "$SRC/image/ipq53xx.mk"                       target/linux/qualcommbe/image/
+cp -a "$SRC/base-files/."                        target/linux/qualcommbe/ipq53xx/base-files/
+cp "$SRC/base-files-core/sysupgrade"             package/base-files/files/sbin/sysupgrade
+cp "$SRC/files-6.18/drivers/net/dsa/qca/qca8386.c" target/linux/qualcommbe/files-6.18/drivers/net/dsa/qca/
+
+cp "$SRC/patches-6.18/"*.patch                   target/linux/qualcommbe/patches-6.18/
+cp "$SRC/patches-qualcommbe/"*.patch             target/linux/qualcommbe/patches-6.18/
+cp "$SRC/patches-mac80211/"*.patch               package/kernel/mac80211/patches/ath12k/
+
+rm -rf package/luci-app-mlo
+cp -a "$SRC/packages/luci-app-mlo"               package/luci-app-mlo
+
+cp "$SRC/config/kernel-6.18"                     target/linux/generic/kernel-6.18
+cp "$SRC/config/feeds.mk"                        include/feeds.mk
+cp "$SRC/config/qualcommbe_ipq53xx"              package/boot/uboot-tools/uboot-envtools/files/qualcommbe_ipq53xx
+```
+
+Таблица соответствия каталогов `firmware/`:
+
+| Откуда (`firmware/...`) | Куда (в дереве `openwrt-flint3`) |
+|---|---|
+| `dts/ipq5332-mr47be-v2.dts` | `target/linux/qualcommbe/dts/` |
+| `image/ipq53xx.mk` | `target/linux/qualcommbe/image/` |
+| `base-files/*` | `target/linux/qualcommbe/ipq53xx/base-files/` |
+| `base-files-core/sysupgrade` | `package/base-files/files/sbin/sysupgrade` |
+| `files-6.18/drivers/net/dsa/qca/qca8386.c` | `target/linux/qualcommbe/files-6.18/drivers/net/dsa/qca/` |
+| `patches-6.18/*.patch` | `target/linux/qualcommbe/patches-6.18/` |
+| `patches-qualcommbe/*.patch` | `target/linux/qualcommbe/patches-6.18/` |
+| `patches-mac80211/*.patch` | `package/kernel/mac80211/patches/ath12k/` |
+| `packages/luci-app-mlo/` | `package/luci-app-mlo/` |
+| `config/kernel-6.18` | `target/linux/generic/kernel-6.18` |
+| `config/feeds.mk` | `include/feeds.mk` |
+| `config/qualcommbe_ipq53xx` | `package/boot/uboot-tools/uboot-envtools/files/qualcommbe_ipq53xx` |
+| `config/diffconfig.seed` / `config/dot-config` | `.config` |
+
+### 4. Конфигурация и добавление модулей ядра (`kmod-*`)
+
+Для полной копии релизной сборки используйте `dot-config`, для минимальной базы под свой набор пакетов — `diffconfig.seed`:
+
+```bash
+cp "$SRC/config/dot-config" .config
+make defconfig
+```
+
+Чтобы добавить дополнительные модули ядра или пакеты:
+
+```bash
+make menuconfig
+```
+
+- Нужные модули ядра находятся в разделе **`Kernel modules`**.
+- Клавиша **`Y`** (`[*]`) — вшить модуль сразу в образ прошивки.
+- Клавиша **`M`** (`[M]`) — собрать модуль отдельным `.apk` в `bin/targets/qualcommbe/ipq53xx/packages/` (без включения в rootfs).
+- **Важно про `vermagic`:** любые изменения опций ядра меняют `vermagic`, поэтому после добавления `kmod-*` прошивайте собранный `squashfs-sysupgrade.bin` целиком. Если нужно дособрать отдельный модуль `[M]` под уже установленный релиз без перепрошивки, берите ровно `dot-config` без изменения встроенных опций ядра.
+
+### 5. Сборка образов
 
 ```bash
 export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 make -j$(nproc)
 ```
 
-Выходные образы в `bin/targets/qualcommbe/ipq53xx/`:
-- `openwrt-qualcommbe-ipq53xx-mercusys_mr47be-v2-squashfs-sysupgrade.bin` — для `sysupgrade` и установки в слот по SSH;
-- `openwrt-qualcommbe-ipq53xx-mercusys_mr47be-v2-squashfs-factory.ubi` — сырой UBI-образ (из него собирается `mr47be-factory-webui.bin`);
-- `openwrt-qualcommbe-ipq53xx-mercusys_mr47be-v2-initramfs.itb` — образ в ОЗУ для TFTP / UART.
+> В WSL2 строка `export PATH=...` обязательна: Windows-пути с пробелами (вроде `Program Files`) ломают `find -execdir` на этапе `package/install`.
 
-Сборка переходного образа для стоковой панели Mercusys:
+Готовые образы появляются в `bin/targets/qualcommbe/ipq53xx/`:
+- `openwrt-qualcommbe-ipq53xx-mercusys_mr47be-v2-squashfs-sysupgrade.bin` — обновление через LuCI, `sysupgrade` или установщик по SSH;
+- `openwrt-qualcommbe-ipq53xx-mercusys_mr47be-v2-squashfs-factory.ubi` — сырой UBI-образ (из него собирается `mr47be-factory-webui.bin`);
+- `openwrt-qualcommbe-ipq53xx-mercusys_mr47be-v2-initramfs.itb` — образ в ОЗУ для TFTP / UART;
+- `packages/*.apk` — собранные модули ядра и пакеты.
+
+### 6. Сборка переходного образа для стоковой панели Mercusys (опционально)
 
 ```bash
-python3 installer/mr47be_terminal.py --build-webui path/to/openwrt-...-squashfs-factory.ubi
+python3 ../openwrt-mr47be-v2/installer/mr47be_terminal.py \
+  --build-webui bin/targets/qualcommbe/ipq53xx/openwrt-qualcommbe-ipq53xx-mercusys_mr47be-v2-squashfs-factory.ubi
 ```
