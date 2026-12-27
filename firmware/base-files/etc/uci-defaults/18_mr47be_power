@@ -1,9 +1,18 @@
 #!/bin/sh
-[ -f /etc/config/mr47be ] && uci -q get mr47be.power >/dev/null && exit 0
 touch /etc/config/mr47be
-uci -q batch <<UCI
+if ! uci -q get mr47be.power >/dev/null; then
+	uci -q batch <<UCI
 set mr47be.power=power
 set mr47be.power.licensed=0
-commit mr47be
 UCI
+fi
+if ! uci -q get mr47be.roaming >/dev/null; then
+	uci -q batch <<UCI
+set mr47be.roaming=roaming
+set mr47be.roaming.steering=0
+set mr47be.roaming.rssi_threshold=-75
+set mr47be.roaming.rssi_diff=10
+UCI
+fi
+uci -q commit mr47be
 exit 0

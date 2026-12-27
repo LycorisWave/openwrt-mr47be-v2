@@ -22,8 +22,6 @@ case "$(board_name)" in
 mercusys,mr47be-v2)
 	base=$(get_mac_binary /tmp/tp_data/default-mac 0)
 	[ -n "$base" ] || exit 0
-	phy=${DEVPATH##*/}
-	old_mac=$(cat "/sys${DEVPATH}/macaddress" 2>/dev/null)
 
 	case "$DEVPATH" in
 	*c000000.wifi*)
@@ -34,7 +32,9 @@ mercusys,mr47be-v2)
 		changed=
 		config_load wireless
 		config_foreach mr47be_set_macaddr_base wifi-device
-		[ -n "$changed" ] && uci commit wireless
+		if [ -n "$changed" ]; then
+			uci commit wireless
+		fi
 		;;
 	*0001:01:00.0*)
 		macaddr_add "$base" 3 > /sys${DEVPATH}/macaddress
@@ -43,18 +43,5 @@ mercusys,mr47be-v2)
 		exit 0
 		;;
 	esac
-
-	(
-		sleep 1
-		for dev in /sys/class/net/wlan*; do
-			[ "$(cat "$dev/phy80211/name" 2>/dev/null)" = "$phy" ] || continue
-			[ "$(cat "$dev/operstate" 2>/dev/null)" = down ] || continue
-			cur_mac=$(cat "$dev/address" 2>/dev/null)
-			[ -n "$old_mac" ] && [ "$cur_mac" = "$old_mac" ] || continue
-			name=${dev##*/}
-			uci -q show wireless | grep -q "ifname='$name'" && continue
-			iw dev "$name" del 2>/dev/null
-		done
-	) &
 	;;
 esac

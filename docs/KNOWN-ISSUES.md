@@ -37,7 +37,7 @@ uci commit system
 Весь трафик маршрутизируется через CPU (программный flow offloading). По кабелю роутер тянет ~2.0–2.3 Гбит/с, по Wi-Fi 7 MLO — до ~1.8 Гбит/с при высокой нагрузке на 4 ядра Cortex-A53.
 
 ### 6. Аппаратная таблица VTU коммутатора QCA8386
-- 802.1Q VLAN (`wan.XXX`, `lanX.XXX`, `br-lan.XXX` и Bridge VLAN filtering) работают одновременно с 4-ядерным PPE/EDMA RX RSS (через внешний 802.1ad S-TAG `0x88a8` на CPU-порту и `TLS_EN` + `VLAN_MODE=FALLBACK` на пользовательских портах).
+- 802.1Q VLAN (`wan.XXX`, `lanX.XXX`, `br-lan.XXX` и Bridge VLAN filtering) работают одновременно с 4-ядерным PPE/EDMA RX RSS (через `SERVICE_TAG=0x00028100` — `STAG_MODE` с TPID `0x8100` на CPU-порту и `TLS_EN` + `VLAN_MODE=FALLBACK` на пользовательских портах).
 - При включении Bridge VLAN filtering (`vlan_filtering=1`) на `br-lan` драйвер намеренно переводит такой мост в программную фильтрацию Linux (возвращает `-EOPNOTSUPP` в `port_bridge_join`), чтобы гарантировать строгую изоляцию VLAN между портами. Аппаратный оффлоад таблицы VTU в чипе QCA8386 для межпортового трафика LAN<->LAN пока не реализован.
 
 ### 7. Особенности драйвера QCA8386

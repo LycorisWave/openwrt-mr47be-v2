@@ -45,7 +45,7 @@
 | Wi-Fi 6 ГГц (QCN6274 PCIe1) | Работает | `ath12k` PCI, `802.11be`, до 320 МГц, калибровка `0:art` (`0x58800`, `0x27800`) |
 | Wi-Fi 7 MLO (Multi-Link Operation) | Работает | Аппаратный WSI (`wifi0` <-> `wifi1`), единый `phy0`, пакет `luci-app-mlo` встроен в прошивку (**Multi-Link (MLO)** в LuCI) |
 | Роуминг и радио | Работает | `802.11r/k/v/MBO`, `wifi-nr-sync` (сохраняет внешние записи), AQL, `beacon_int` от 25 TU, `fw_ini_cfg.bin`, исправленный REO flush |
-| Ethernet 4 × 2.5 Гбит/с + VLAN | Работает | Настоящий DSA-драйвер `qca8386` (`wan`, `lan1..lan3`), одновременная работа **802.1Q VLAN** (`wan.XXX`, `lanX.XXX`, `br-lan.XXX`, Bridge VLAN filtering) и 4-ядерного PPE/EDMA RSS через 802.1ad (`0x88a8`) QinQ |
+| Ethernet 4 × 2.5 Гбит/с + VLAN | Работает | Настоящий DSA-драйвер `qca8386` (`wan`, `lan1..lan3`), одновременная работа **802.1Q VLAN** (`wan.XXX`, `lanX.XXX`, `br-lan.XXX`, Bridge VLAN filtering) и 4-ядерного PPE/EDMA RSS через `STAG_MODE` с TPID `0x8100` (`0x00028100`) |
 | Заводские MAC-адреса | Работает | Читаются из `tp_data` в `preinit`, без пересечений между диапазонами |
 | Dual-boot (Слот A / Слот B) | Работает | `sysupgrade` пишет в выбранный слот с проверкой SHA-256; переключение через `tp_boot_idx` |
 | Светодиоды и кнопка Reset | Работает | `led-wan` (31), `lan1` (32), `lan2` (39), `lan3` (24), `status-green` (33), `status-red` (34), Reset (30) |
@@ -246,55 +246,41 @@ git checkout b442595547
 ./scripts/feeds install -a
 ```
 
-### 3. Перенос файлов из `firmware/` в дерево OpenWrt
+### 3. Применение файлов проекта к дереву OpenWrt
 
-Из каталога `openwrt-flint3` скопируйте файлы проекта (`SRC=../openwrt-mr47be-v2/firmware`):
+Базовый коммит `b442595547` в `openwrt-flint3` использует ядро `6.18.39`, тогда как сборка MR47BE v2 переведена на `6.18.67` (с обновлёнными патчами `target/linux/generic`, `mac80211`, `hostapd`, `wifi-scripts`, вендорским `ath12k-firmware`, драйвером `qca8386` и `luci-app-mlo`). Все отличия упакованы в `firmware/openwrt-tree-overlay.tar.xz` и применяются одной командой из корня `openwrt-flint3`:
 
 ```bash
-SRC=../openwrt-mr47be-v2/firmware
-
-cp "$SRC/dts/ipq5332-mr47be-v2.dts"              target/linux/qualcommbe/dts/
-cp "$SRC/image/ipq53xx.mk"                       target/linux/qualcommbe/image/
-cp -a "$SRC/base-files/."                        target/linux/qualcommbe/ipq53xx/base-files/
-cp "$SRC/base-files-core/sysupgrade"             package/base-files/files/sbin/sysupgrade
-cp "$SRC/files-6.18/drivers/net/dsa/qca/qca8386.c" target/linux/qualcommbe/files-6.18/drivers/net/dsa/qca/
-
-cp "$SRC/patches-6.18/"*.patch                   target/linux/qualcommbe/patches-6.18/
-cp "$SRC/patches-qualcommbe/"*.patch             target/linux/qualcommbe/patches-6.18/
-cp "$SRC/patches-mac80211/"*.patch               package/kernel/mac80211/patches/ath12k/
-
-rm -rf package/luci-app-mlo
-cp -a "$SRC/packages/luci-app-mlo"               package/luci-app-mlo
-
-cp "$SRC/config/kernel-6.18"                     target/linux/generic/kernel-6.18
-cp "$SRC/config/feeds.mk"                        include/feeds.mk
-cp "$SRC/config/qualcommbe_ipq53xx"              package/boot/uboot-tools/uboot-envtools/files/qualcommbe_ipq53xx
+bash ../openwrt-mr47be-v2/firmware/apply-to-openwrt.sh
 ```
 
-Таблица соответствия каталогов `firmware/`:
+Скрипт:
+1. Проверяет базовый коммит `b442595547`.
+2. Удаляет устаревшие патчи старого ядра по списку `firmware/openwrt-tree-deleted.txt`.
+3. Распаковывает `firmware/openwrt-tree-overlay.tar.xz` поверх дерева `openwrt-flint3`.
+4. Нормализует права доступа в `target/linux/qualcommbe/ipq53xx/base-files/` (`0755`/`0644`, без `0777`).
+5. Копирует `firmware/config/dot-config` в `.config` (если `.config` ещё нет; для перезаписи передайте `--force-config`).
 
-| Откуда (`firmware/...`) | Куда (в дереве `openwrt-flint3`) |
+Отдельные исходники и патчи также лежат в `firmware/` в развёрнутом виде для чтения и ревью:
+
+| Каталог (`firmware/...`) | Назначение |
 |---|---|
-| `dts/ipq5332-mr47be-v2.dts` | `target/linux/qualcommbe/dts/` |
-| `image/ipq53xx.mk` | `target/linux/qualcommbe/image/` |
-| `base-files/*` | `target/linux/qualcommbe/ipq53xx/base-files/` |
-| `base-files-core/sysupgrade` | `package/base-files/files/sbin/sysupgrade` |
-| `files-6.18/drivers/net/dsa/qca/qca8386.c` | `target/linux/qualcommbe/files-6.18/drivers/net/dsa/qca/` |
-| `patches-6.18/*.patch` | `target/linux/qualcommbe/patches-6.18/` |
-| `patches-qualcommbe/*.patch` | `target/linux/qualcommbe/patches-6.18/` |
-| `patches-mac80211/*.patch` | `package/kernel/mac80211/patches/ath12k/` |
-| `packages/luci-app-mlo/` | `package/luci-app-mlo/` |
-| `config/kernel-6.18` | `target/linux/generic/kernel-6.18` |
-| `config/feeds.mk` | `include/feeds.mk` |
-| `config/qualcommbe_ipq53xx` | `package/boot/uboot-tools/uboot-envtools/files/qualcommbe_ipq53xx` |
-| `config/diffconfig.seed` / `config/dot-config` | `.config` |
+| `dts/ipq5332-mr47be-v2.dts` | Device Tree роутера MR47BE v2 |
+| `image/ipq53xx.mk` | Профиль сборки образов `mercusys_mr47be-v2` |
+| `base-files/` | Скрипты `preinit`, `hotplug`, `uci-defaults`, LuCI `power.js`, `wifi-nr-sync.uc`, BDF |
+| `base-files-core/sysupgrade` | Доработанный `sysupgrade` для дуал-слота A/B |
+| `files-6.18/drivers/net/dsa/qca/qca8386.c` | DSA-драйвер коммутатора QCA8386 |
+| `patches-6.18/`, `patches-qualcommbe/` | Патчи ядра `6.18.67` (PPE, EDMA RX, QCA8386, Q6/WCSS, `mdt_loader`) |
+| `patches-mac80211/` | Патчи `ath12k` (`700..746`, включая `nodfs`, REO flush, AQL) |
+| `patches-openwrt/` | Патч `wifi-detect.uc` (корректный `EHT320` / `max_width=320` на 6 ГГц) |
+| `packages/luci-app-mlo/` | Пакет вкладки **Multi-Link (MLO)** в LuCI |
+| `config/dot-config`, `config/diffconfig.seed` | Полный и минимальный `.config` для текущей сборки |
 
 ### 4. Конфигурация и добавление модулей ядра (`kmod-*`)
 
-Для полной копии релизной сборки используйте `dot-config`, для минимальной базы под свой набор пакетов — `diffconfig.seed`:
+Скрипт `apply-to-openwrt.sh` уже скопировал релизный `firmware/config/dot-config` в `.config`. Для минимальной базы под свой набор пакетов можно заменить `.config` на `firmware/config/diffconfig.seed`.
 
 ```bash
-cp "$SRC/config/dot-config" .config
 make defconfig
 ```
 

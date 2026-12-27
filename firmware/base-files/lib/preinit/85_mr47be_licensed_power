@@ -1,10 +1,56 @@
 #!/bin/sh
 
+mr47be_set_ath12k_nodfs() {
+	local want="$1"
+	local modfile=/etc/modules.d/ath12k
+	[ -w "$modfile" ] || return 0
+
+	local cur new
+	cur=$(cat "$modfile" 2>/dev/null)
+	if [ "$want" = 1 ]; then
+		if grep -Eq '^ath12k([[:space:]].*)?[[:space:]]nodfs=1([[:space:]]|$)' "$modfile"; then
+			return 0
+		fi
+		new=$(awk '
+			/^ath12k([[:space:]]|$)/ {
+				gsub(/[[:space:]]+nodfs=[01yYnN]+/, "")
+				print $0 " nodfs=1"
+				next
+			}
+			{ print }
+		' "$modfile")
+	else
+		if ! grep -Eq '^ath12k[[:space:]].*nodfs=' "$modfile"; then
+			return 0
+		fi
+		new=$(awk '
+			/^ath12k([[:space:]]|$)/ {
+				gsub(/[[:space:]]+nodfs=[01yYnN]+/, "")
+				print
+				next
+			}
+			{ print }
+		' "$modfile")
+	fi
+
+	[ -n "$new" ] && [ "$new" != "$cur" ] && printf '%s\n' "$new" > "$modfile"
+}
+
 mr47be_licensed_power() {
-	[ "$(uci -q get mr47be.power.licensed)" = 1 ] || return 0
-	[ -w /sys/module/firmware_class/parameters/path ] || return 0
-	echo -n /lib/firmware/mr47be-licensed > /sys/module/firmware_class/parameters/path
-	echo "mr47be: licensed transmit power board data selected" > /dev/kmsg
+	local dir=/lib/firmware/mr47be-licensed
+	if [ "$(uci -q get mr47be.power.licensed)" = 1 ] && \
+	   [ -f "$dir/ath12k/IPQ5332/hw1.0/board.bin" ] && \
+	   [ -f "$dir/ath12k/QCN9274/hw2.0/board.bin" ]; then
+		if [ -w /sys/module/firmware_class/parameters/path ] && \
+		   printf '%s' "$dir" > /sys/module/firmware_class/parameters/path 2>/dev/null; then
+			mr47be_set_ath12k_nodfs 1
+			echo "licensed" > /tmp/mr47be-power-mode
+			echo "mr47be: licensed transmit power & nodfs selected (2.4/5/6 GHz)" > /dev/kmsg
+			return 0
+		fi
+	fi
+	mr47be_set_ath12k_nodfs 0
+	echo "factory" > /tmp/mr47be-power-mode
 }
 
 boot_hook_add preinit_main mr47be_licensed_power

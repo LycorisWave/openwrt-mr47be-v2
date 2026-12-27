@@ -1,12 +1,27 @@
 'use strict';
 
-import { readfile } from 'fs';
+import { access, lsdir, readfile } from 'fs';
 import { connect } from 'ubus';
+import { cursor } from 'uci';
 import * as nl80211 from 'nl80211';
 
-// Keep the last reading per radio for the current channel and board data.
-// The firmware reports operating power, so only sample in automatic mode.
-const observations = {};
+const BDF_MAX_FACTORY = { '2g': 26, '5g': 26, '6g': 23 };
+const BDF_MAX_LICENSED = { '2g': 29.5, '5g': 30, '6g': 27 };
+
+function is_licensed_active() {
+	const fwpath = trim(readfile('/sys/module/firmware_class/parameters/path') ?? '');
+	if (index(fwpath, 'mr47be-licensed') < 0)
+		return false;
+	return !!(
+		access('/lib/firmware/mr47be-licensed/ath12k/IPQ5332/hw1.0/board.bin') &&
+		access('/lib/firmware/mr47be-licensed/ath12k/QCN9274/hw2.0/board.bin')
+	);
+}
+
+function is_nodfs_active() {
+	const v = trim(readfile('/sys/module/ath12k/parameters/nodfs') ?? '');
+	return (v == 'Y' || v == 'y' || v == '1');
+}
 
 function radio_link(radio) {
 	for (let entry in radio.interfaces ?? []) {
@@ -14,10 +29,10 @@ function radio_link(radio) {
 			continue;
 
 		const iface = nl80211.request(nl80211.const.NL80211_CMD_GET_INTERFACE, 0, { dev: entry.ifname });
-		if (iface?.wiphy_freq)
-			return iface;
+		if (!iface)
+			continue;
 
-		for (let link in iface?.mlo_links ?? []) {
+		for (let link in iface.mlo_links ?? []) {
 			const frequency = link?.wiphy_freq;
 			if (!frequency)
 				continue;
@@ -26,7 +41,23 @@ function radio_link(radio) {
 			if (band == radio.config?.band)
 				return link;
 		}
+
+		if (iface.wiphy_freq)
+			return iface;
 	}
+}
+
+function read_thermal() {
+	const out = [];
+	for (let z in sort(lsdir('/sys/class/thermal') ?? [])) {
+		if (!match(z, /^thermal_zone[0-9]+$/))
+			continue;
+		const t = trim(readfile(`/sys/class/thermal/${z}/type`) ?? '');
+		const v = trim(readfile(`/sys/class/thermal/${z}/temp`) ?? '');
+		if (t && match(v, /^-?[0-9]+$/))
+			push(out, { name: t, temp_c: int(v) / 1000.0 });
+	}
+	return out;
 }
 
 return {
@@ -37,6 +68,7 @@ return {
 				const device = request.args?.device;
 				const bus = connect();
 				const radios = bus?.call('network.wireless', 'status');
+				bus?.disconnect();
 				const radio = radios?.[device];
 
 				if (!radio?.up || radio.pending)
@@ -47,18 +79,74 @@ return {
 				if (current == null)
 					return {};
 
-				const calibration = trim(readfile('/sys/module/firmware_class/parameters/path') ?? '');
-				const channel = sprintf('%J', [
-					radio.config?.country, info.wiphy_freq, radio.config?.htmode, calibration
-				]);
-				const limit = radio.config?.txpower;
-				if (limit == null || limit === '')
-					observations[device] = { channel, maximum: current / 100 };
+				const licensed = is_licensed_active();
+				const band = radio.config?.band ?? '';
+				const max_tbl = licensed ? BDF_MAX_LICENSED : BDF_MAX_FACTORY;
+				const cur_dbm = current / 100.0;
+				let bdf_max = max_tbl[band] ?? null;
+				if (bdf_max != null && cur_dbm > bdf_max)
+					bdf_max = cur_dbm;
 
-				const saved = observations[device];
 				return {
-					current: current / 100,
-					maximum: saved?.channel == channel ? saved.maximum : null
+					current: cur_dbm,
+					maximum: bdf_max,
+					licensed: licensed,
+					nodfs: is_nodfs_active()
+				};
+			}
+		},
+
+		status: {
+			call: function() {
+				const fwpath = trim(readfile('/sys/module/firmware_class/parameters/path') ?? '');
+				const bdf_2g = !!access('/lib/firmware/mr47be-licensed/ath12k/IPQ5332/hw1.0/board.bin');
+				const bdf_5g = !!access('/lib/firmware/mr47be-licensed/ath12k/QCN9274/hw2.0/board.bin');
+				const regdb_6g = !!access('/lib/firmware/mr47be-licensed/ath12k/QCN9274/hw2.0/regdb.bin');
+				const licensed_active = is_licensed_active();
+				const nodfs_active = is_nodfs_active();
+
+				const ctx = cursor();
+				ctx.load('mr47be');
+				const licensed_configured = (ctx.get('mr47be', 'power', 'licensed') == '1');
+
+				const bus = connect();
+				const wstatus = bus?.call('network.wireless', 'status') ?? {};
+				bus?.disconnect();
+
+				const max_tbl = licensed_active ? BDF_MAX_LICENSED : BDF_MAX_FACTORY;
+				const radios = [];
+				for (let dev in sort(keys(wstatus))) {
+					const r = wstatus[dev];
+					const info = r?.up ? radio_link(r) : null;
+					const band = r?.config?.band ?? null;
+					const cur_dbm = (info?.wiphy_tx_power_level != null) ? (info.wiphy_tx_power_level / 100.0) : null;
+					let bdf_max = band ? (max_tbl[band] ?? null) : null;
+					if (bdf_max != null && cur_dbm != null && cur_dbm > bdf_max)
+						bdf_max = cur_dbm;
+
+					push(radios, {
+						device: dev,
+						band: band,
+						channel: r?.config?.channel ?? null,
+						country: r?.config?.country ?? null,
+						htmode: r?.config?.htmode ?? null,
+						configured_txpower: r?.config?.txpower ?? null,
+						freq: info?.wiphy_freq ?? null,
+						txpower_dbm: cur_dbm,
+						bdf_max_dbm: bdf_max,
+						up: !!r?.up
+					});
+				}
+
+				return {
+					fwpath,
+					licensed_active,
+					nodfs_active,
+					licensed_configured,
+					reboot_required: (licensed_active != licensed_configured) || (nodfs_active != licensed_configured),
+					bdf_present: { bdf_2g, bdf_5g, regdb_6g },
+					radios,
+					thermal: read_thermal()
 				};
 			}
 		}

@@ -1,6 +1,6 @@
 {
-  "mr47be-initramfs.itb": "9c9725f860ed6bb41125d349c67719be58810a4cd9e6b960506298de89538233",
-  "mr47be-sysupgrade.bin": "84c2c117360acfba1ca1cba9a183eabfe8222bfe74e74c88648a7751e33701cc",
-  "mr47be-factory.ubi": "19984e631ebef8e26aab8fe6f1d94d8aa6ddc74d14859b06dccfa587db5f1b6b",
-  "mr47be-factory-webui.bin": "e246a90a47c111dd3597a5be496a25d4eba321e8d33ed08010819c25e1a9826c"
+  "mr47be-initramfs.itb": "062ef0e04e4003b1bdc626de25a92972f32418604203330d7402d2045b386a92",
+  "mr47be-sysupgrade.bin": "07cc890b86aa82ee1ecedb55ad2c0b17d1172e5b8f16c4ee00d009cb381f60ca",
+  "mr47be-factory.ubi": "97ea76607b6bfd42a2268ee71ecb74fcc76f33484fdae7234cb265afc7c47375",
+  "mr47be-factory-webui.bin": "858c9664fd5494510571aac561554c8083d7a2efc1c504f5382059f2cf67492d"
 }

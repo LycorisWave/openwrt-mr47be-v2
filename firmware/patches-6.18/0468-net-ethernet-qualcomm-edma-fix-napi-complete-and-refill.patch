@@ -1,0 +1,69 @@
+--- a/drivers/net/ethernet/qualcomm/ppe/edma_rx.h
++++ b/drivers/net/ethernet/qualcomm/ppe/edma_rx.h
+@@ -243,6 +243,7 @@
+ 	struct edma_rxfill_desc *desc;
+ 	dma_addr_t dma;
+ 	u32 buf_len;
++	u32 refill_deficit;
+ 	bool page_mode;
+ 	struct edma_rxfill_stats rxfill_stats;
+ };
+--- a/drivers/net/ethernet/qualcomm/ppe/edma_rx.c
++++ b/drivers/net/ethernet/qualcomm/ppe/edma_rx.c
+@@ -123,6 +123,21 @@
+  *
+  * Return the number of rings allocated.
+  */
++static inline void edma_rx_refill_ring(struct edma_rxfill_ring *rxfill_ring, u32 count)
++{
++	u32 want = count + rxfill_ring->refill_deficit;
++	int alloc;
++
++	if (unlikely(!want))
++		return;
++
++	if (unlikely(want >= EDMA_RX_RING_SIZE))
++		want = EDMA_RX_RING_SIZE - 1;
++
++	alloc = edma_rx_alloc_buffer_list(rxfill_ring, want);
++	rxfill_ring->refill_deficit = want - alloc;
++}
++
+ int edma_rx_alloc_buffer(struct edma_rxfill_ring *rxfill_ring, int alloc_count)
+ {
+ 	return edma_rx_alloc_buffer_list(rxfill_ring, alloc_count);
+@@ -558,7 +573,7 @@
+ 			reg = EDMA_BASE_OFFSET + EDMA_REG_RXDESC_CONS_IDX(rxdesc_ring->ring_id);
+ 			regmap_write(regmap, reg, cons_idx);
+ 			rxdesc_ring->cons_idx = cons_idx;
+-			edma_rx_alloc_buffer_list(rxdesc_ring->rxfill, EDMA_RX_MAX_PROCESS);
++			edma_rx_refill_ring(rxdesc_ring->rxfill, EDMA_RX_MAX_PROCESS);
+ 		}
+ 	}
+ 
+@@ -569,7 +584,9 @@
+ 		reg = EDMA_BASE_OFFSET + EDMA_REG_RXDESC_CONS_IDX(rxdesc_ring->ring_id);
+ 		regmap_write(regmap, reg, cons_idx);
+ 		rxdesc_ring->cons_idx = cons_idx;
+-		edma_rx_alloc_buffer_list(rxdesc_ring->rxfill, work_leftover);
++		edma_rx_refill_ring(rxdesc_ring->rxfill, work_leftover);
++	} else if (unlikely(rxdesc_ring->rxfill->refill_deficit)) {
++		edma_rx_refill_ring(rxdesc_ring->rxfill, 0);
+ 	}
+ 
+ 	return work_done;
+@@ -603,10 +620,10 @@
+ 		status = status & EDMA_RXDESC_RING_INT_STATUS_MASK;
+ 	} while (likely(status));
+ 
+-	napi_complete(napi);
+-
+-	reg = EDMA_BASE_OFFSET + EDMA_REG_RXDESC_INT_MASK(rxdesc_ring->ring_id);
+-	regmap_write(regmap, reg, edma_ctx->intr_info.intr_mask_rx);
++	if (likely(napi_complete_done(napi, work_done))) {
++		reg = EDMA_BASE_OFFSET + EDMA_REG_RXDESC_INT_MASK(rxdesc_ring->ring_id);
++		regmap_write(regmap, reg, edma_ctx->intr_info.intr_mask_rx);
++	}
+ 
+ 	return work_done;
+ }

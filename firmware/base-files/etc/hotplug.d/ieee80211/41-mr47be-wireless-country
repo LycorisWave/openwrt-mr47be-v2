@@ -1,0 +1,49 @@
+#!/bin/sh
+
+[ "$ACTION" = add ] || exit 0
+
+. /lib/functions.sh
+
+case "$(board_name)" in
+mercusys,mr47be-v2) ;;
+*) exit 0 ;;
+esac
+
+valid_country() {
+	[ "${#1}" = 2 ] || return 1
+	[ "$1" = "00" ] && return 1
+	case "$1" in
+		*[!A-Z]*) return 1 ;;
+	esac
+	return 0
+}
+
+devs=$(uci -q show wireless | sed -n "s/^wireless\.\([^.]*\)=wifi-device$/\1/p")
+[ -n "$devs" ] || exit 0
+
+target_cc=""
+missing=0
+for dev in $devs; do
+	cur=$(uci -q get "wireless.$dev.country" | tr '[:lower:]' '[:upper:]' | tr -dc 'A-Z')
+	if valid_country "$cur"; then
+		[ -z "$target_cc" ] && target_cc="$cur"
+	else
+		missing=1
+	fi
+done
+
+[ "$missing" = 1 ] || exit 0
+[ -n "$target_cc" ] || target_cc="US"
+
+changed=0
+for dev in $devs; do
+	cur=$(uci -q get "wireless.$dev.country" | tr '[:lower:]' '[:upper:]' | tr -dc 'A-Z')
+	valid_country "$cur" && continue
+	uci set "wireless.$dev.country=$target_cc"
+	changed=1
+done
+
+[ "$changed" = 1 ] || exit 0
+uci commit wireless
+logger -t mr47be-country "aligned missing radio country to '$target_cc'"
+exit 0

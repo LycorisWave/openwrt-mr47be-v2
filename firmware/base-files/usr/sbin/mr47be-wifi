@@ -37,10 +37,12 @@ iface() {	# section, ifname
 iface mr47be_2g phy0.0-ap0; uci set wireless.mr47be_2g.device=radio0
 iface mr47be_5g phy0.1-ap0; uci set wireless.mr47be_5g.device=radio1
 iface mr47be_6g phy0.2-ap0; uci set wireless.mr47be_6g.device=radio2
+uci add_list wireless.mr47be_6g.hostapd_bss_options='unsol_bcast_probe_resp_interval=20'
 iface mr47be_mld ap-mld0
 uci set wireless.mr47be_mld.mlo=1
 uci add_list wireless.mr47be_mld.device=radio1
 uci add_list wireless.mr47be_mld.device=radio2
+uci add_list wireless.mr47be_mld.hostapd_bss_options='unsol_bcast_probe_resp_interval=20'
 uci commit wireless
 wifi reload
 echo "Wi-Fi '$NAME' on 2.4/5/6 GHz + Wi-Fi 7 multi-link (5 GHz waits up to a minute only if you choose a DFS channel)"
