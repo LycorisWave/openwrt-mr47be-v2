@@ -1,0 +1,57 @@
+--- a/drivers/net/ethernet/qualcomm/ppe/ppe_regs.h
++++ b/drivers/net/ethernet/qualcomm/ppe/ppe_regs.h
+@@ -128,6 +128,7 @@
+ #define PPE_PORT_EG_VLAN_TBL_VLAN_TYPE		BIT(0)
+ #define PPE_PORT_EG_VLAN_TBL_CTAG_MODE		GENMASK(2, 1)
+ #define PPE_PORT_EG_VLAN_TBL_STAG_MODE		GENMASK(4, 3)
++#define PPE_PORT_EG_VLAN_TBL_TAG_MODE_UNTOUCHED	3
+ #define PPE_PORT_EG_VLAN_TBL_VSI_TAG_MODE_EN	BIT(5)
+ #define PPE_PORT_EG_VLAN_TBL_PCP_PROP_CMD	BIT(6)
+ #define PPE_PORT_EG_VLAN_TBL_DEI_PROP_CMD	BIT(7)
+@@ -295,6 +296,10 @@
+ #define PPE_TPR_PKT_CNT_TBL_INC			4
+ 
+ /* Counters for the all packet received. */
++#define PPE_IPR_PORT_PARSING_ADDR		0x1e0000
++#define PPE_IPR_PORT_PARSING_INC		4
++#define PPE_IPR_PORT_PARSING_CORE_PORT		BIT(0)
++
+ #define PPE_IPR_PKT_CNT_TBL_ADDR		0x1e0080
+ #define PPE_IPR_PKT_CNT_TBL_ENTRIES		8
+ #define PPE_IPR_PKT_CNT_TBL_INC			4
+--- a/drivers/net/ethernet/qualcomm/ppe/ppe_config.c
++++ b/drivers/net/ethernet/qualcomm/ppe/ppe_config.c
+@@ -2210,7 +2210,33 @@
+ 	if (ret)
+ 		return ret;
+ 
++	/* Keep CPU port 0 egress VLAN untouched (CORE + STAG/CTAG UNTOUCHED,
++	 * VSI tag override disabled) so outer 802.1ad DSA tags reach Linux intact.
++	 */
++	ret = regmap_update_bits(ppe_dev->regmap, PPE_PORT_EG_VLAN_TBL_ADDR,
++				 PPE_PORT_EG_VLAN_TBL_VLAN_TYPE |
++				 PPE_PORT_EG_VLAN_TBL_CTAG_MODE |
++				 PPE_PORT_EG_VLAN_TBL_STAG_MODE |
++				 PPE_PORT_EG_VLAN_TBL_VSI_TAG_MODE_EN,
++				 PPE_PORT_EG_VLAN_TBL_VLAN_TYPE |
++				 FIELD_PREP(PPE_PORT_EG_VLAN_TBL_CTAG_MODE,
++					    PPE_PORT_EG_VLAN_TBL_TAG_MODE_UNTOUCHED) |
++				 FIELD_PREP(PPE_PORT_EG_VLAN_TBL_STAG_MODE,
++					    PPE_PORT_EG_VLAN_TBL_TAG_MODE_UNTOUCHED));
++	if (ret)
++		return ret;
++
+ 	for (i = 1; i < ppe_dev->num_ports; i++) {
++		/* Enable 802.1ad S-TAG parsing in IPR on physical ports so hardware
++		 * RSS hashes frames carrying an outer 0x88a8 DSA service tag.
++		 */
++		reg = PPE_IPR_PORT_PARSING_ADDR + PPE_IPR_PORT_PARSING_INC * i;
++		ret = regmap_update_bits(ppe_dev->regmap, reg,
++					 PPE_IPR_PORT_PARSING_CORE_PORT,
++					 PPE_IPR_PORT_PARSING_CORE_PORT);
++		if (ret)
++			return ret;
++
+ 		/* Enable invalid VSI forwarding for all the physical ports
+ 		 * to CPU port0, in case no VSI is assigned to the physical
+ 		 * port.

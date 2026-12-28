@@ -45,7 +45,7 @@
 | Wi-Fi 6 ГГц (QCN6274 PCIe1) | Работает | `ath12k` PCI, `802.11be`, до 320 МГц, калибровка `0:art` (`0x58800`, `0x27800`) |
 | Wi-Fi 7 MLO (Multi-Link Operation) | Работает | Аппаратный WSI (`wifi0` <-> `wifi1`), единый `phy0`, пакет `luci-app-mlo` встроен в прошивку (**Multi-Link (MLO)** в LuCI) |
 | Роуминг и радио | Работает | `802.11r/k/v/MBO`, `wifi-nr-sync` (сохраняет внешние записи), AQL, `beacon_int` от 25 TU, `fw_ini_cfg.bin`, исправленный REO flush |
-| Ethernet 4 × 2.5 Гбит/с + VLAN | Работает | Настоящий DSA-драйвер `qca8386` (`wan`, `lan1..lan3`), одновременная работа **802.1Q VLAN** (`wan.XXX`, `lanX.XXX`, `br-lan.XXX`, Bridge VLAN filtering) и 4-ядерного PPE/EDMA RSS через `STAG_MODE` с TPID `0x8100` (`0x00028100`) |
+| Ethernet 4 × 2.5 Гбит/с + VLAN | Работает | Настоящий DSA-драйвер `qca8386` (`wan`, `lan1..lan3`), одновременная работа **802.1Q VLAN** (`wan.XXX`, `lanX.XXX`, `br-lan.XXX`, Bridge VLAN filtering) и 4-ядерного аппаратного PPE/EDMA RSS через 802.1ad QinQ (`0x000288a8`) + `CORE_PORT` в PPE (`0x20020=0x11f`, `0x1e0004=0x1`) |
 | Заводские MAC-адреса | Работает | Читаются из `tp_data` в `preinit`, без пересечений между диапазонами |
 | Dual-boot (Слот A / Слот B) | Работает | `sysupgrade` пишет в выбранный слот с проверкой SHA-256; переключение через `tp_boot_idx` |
 | Светодиоды и кнопка Reset | Работает | `led-wan` (31), `lan1` (32), `lan2` (39), `lan3` (24), `status-green` (33), `status-red` (34), Reset (30) |

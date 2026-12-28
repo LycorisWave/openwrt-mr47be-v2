@@ -712,7 +712,7 @@ static int qca8386_setup(struct dsa_switch *ds)
 			return ret;
 
 		ret = qca8386_write(priv, QCA8386_REG_SERVICE_TAG,
-				    QCA8386_SERVICE_TAG_STAG_MODE | ETH_P_8021Q);
+				    QCA8386_SERVICE_TAG_STAG_MODE | ETH_P_8021AD);
 		if (ret)
 			return ret;
 
